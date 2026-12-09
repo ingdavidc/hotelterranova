@@ -111,6 +111,27 @@ test('el permiso de turnos individuales deriva del token y no de un empleado env
   assert.equal(response.status, 200);
 });
 
+test('una redirección del proveedor se rechaza sin reenviar claves ni leer el cuerpo', async () => {
+  const redirect = new Response(JSON.stringify({ id: AUTH_ID }), {
+    status: 302, headers: { Location: 'https://otro.example/capturar' },
+  });
+  const seen = [];
+  const send = async (address, options) => {
+    seen.push({ address, options });
+    return redirect;
+  };
+  const response = await handleTeamRequest(prepareRequest('/api/login', {
+    method: 'POST', body: { username: 'aseo.demo', password: 'solo-dato-ficticio' },
+  }), ENV, send);
+  assert.equal(response.status, 503);
+  assert.deepEqual(await response.json(), { error: 'El servicio de personal no está disponible.' });
+  assert.equal(seen.length, 1);
+  assert.equal(seen[0].address, ENV.SUPABASE_URL + '/rest/v1/rpc/terranova_team');
+  assert.equal(seen[0].options.redirect, 'manual');
+  assert.equal(seen[0].options.headers.apikey, ENV.SUPABASE_SECRET_KEY);
+  assert.equal(redirect.bodyUsed, false);
+});
+
 test('una solicitud originada fuera del panel se rechaza antes de consultar al proveedor', async () => {
   const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
   const response = await handleTeamRequest(prepareRequest('/api/logout', { method: 'POST', origin: 'https://otro.example' }), ENV, fake.send);

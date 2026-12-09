@@ -77,10 +77,15 @@ export function createProvider(env, transport = fetch) {
     if (body !== undefined) headers['Content-Type'] = 'application/json';
     if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
     else if (!key.startsWith('sb_')) headers.Authorization = 'Bearer ' + key;
+    // redirect:'error' lanza antes de enviar en workerd; 'manual' permite rechazar la redirección
+    // sin seguirla, así las claves nunca llegan al destino Location.
     const response = await transport(root + path, {
       method, headers, body: body === undefined ? undefined : JSON.stringify(body),
-      redirect: 'error',
+      redirect: 'manual',
     });
+    if (response.type === 'opaqueredirect' || (response.status >= 300 && response.status < 400)) {
+      throw new HttpError(503, 'El servicio de personal no está disponible.');
+    }
     const data = await response.json().catch(() => null);
     return { response, data };
   }
