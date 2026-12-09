@@ -73,17 +73,47 @@ test('el cambio de contraseña exige el token de Auth del titular y conserva el 
     if (step.path === '/auth/v1/token') return rpcResult({ user: { id: AUTH_ID }, access_token: 'fixture-user-token' });
     if (step.path === '/auth/v1/user') {
       assert.equal(step.headers.Authorization, 'Bearer fixture-user-token');
+      assert.equal(step.body.password, 'Clave6');
       return rpcResult({ id: AUTH_ID });
     }
     if (step.body?.p_op === 'password_complete') return rpcResult({ user: { mustChangePassword: false } });
     assert.fail('Solicitud inesperada: ' + step.path);
   });
   const response = await handleTeamRequest(prepareRequest('/api/password', {
-    method: 'POST', session: SESSION, body: { currentPassword: 'temporal-ficticia', newPassword: 'definitiva-ficticia' },
+    method: 'POST', session: SESSION, body: { currentPassword: 'temporal-ficticia', newPassword: 'Clave6' },
   }), ENV, fake.send);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user: { mustChangePassword: false } });
   assert.equal(fake.calls[0].body.p_token, fake.calls[3].body.p_token);
+});
+
+test('el alta y la contraseña personal validan el mínimo antes de enviar credenciales a Auth', async () => {
+  const five = 'Cinco';
+  const six = 'Tempo6';
+  const fake = transport(step => {
+    if (step.body?.p_op === 'session') return rpcResult({ user: { role: 'admin' } });
+    if (step.body?.p_op === 'password_context') return rpcResult({ authEmail: 'demo@example.com', authId: AUTH_ID });
+    if (step.path === '/auth/v1/admin/users' && step.method === 'POST') {
+      assert.equal(step.body.password, six);
+      return rpcResult({ id: AUTH_ID });
+    }
+    if (step.body?.p_op === 'staff_create') {
+      assert.equal(step.body.p_data.password, undefined);
+      return rpcResult({ staffMember: { mustChangePassword: true } });
+    }
+    assert.fail('Solicitud inesperada: ' + step.path);
+  });
+  const employee = { name: 'Ejemplo', username: 'ejemplo.demo', role: 'reception' };
+  for (const [password, status] of [[five, 400], [six, 201]]) {
+    const response = await handleTeamRequest(prepareRequest('/api/staff', {
+      method: 'POST', session: SESSION, body: { ...employee, password },
+    }), ENV, fake.send);
+    assert.equal(response.status, status);
+  }
+  const response = await handleTeamRequest(prepareRequest('/api/password', {
+    method: 'POST', session: SESSION, body: { currentPassword: six, newPassword: five },
+  }), ENV, fake.send);
+  assert.equal(response.status, 400);
 });
 
 test('un perfil de Aseo no puede crear una identidad de personal', async () => {

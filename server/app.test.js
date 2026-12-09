@@ -183,9 +183,26 @@ describe('personal', () => {
 
       assert.equal((await admin('GET', '/api/staff')).body.staff.length, 2);
 
+      // Mínimo compartido de 6 caracteres: 5 se rechaza y 6 se acepta en el alta.
+      assert.equal((await admin('POST', '/api/staff', {
+        name: 'Justo Cinco', username: 'cinco', jobTitle: '', role: 'reception', password: 'Cinco',
+      })).status, 400);
+      const sixChars = await admin('POST', '/api/staff', {
+        name: 'Seis Seis', username: 'seis', jobTitle: '', role: 'reception', password: 'Seis66',
+      });
+      assert.equal(sixChars.status, 201);
+      const seis = await loginAs(base, 'seis', 'Seis66');
+      assert.equal((await seis('GET', '/api/me/shifts')).status, 403);
+      // Transición: la temporal de 6 caracteres da paso a una contraseña personal.
+      const personal = await seis('POST', '/api/password', { currentPassword: 'Seis66', newPassword: 'Clave6' });
+      assert.equal(personal.status, 200);
+      assert.equal(personal.body.user.mustChangePassword, false);
+      assert.equal((await seis('GET', '/api/me/shifts')).status, 200);
+      assert.equal((await client(base)('POST', '/api/login', { username: 'seis', password: 'Seis66' })).status, 401);
+
       // El empleado no es admin: 403 en rutas de administración.
-      await admin('PATCH', `/api/staff/${hugoId}`, { password: 'Reinicio-12345' });
-      const hugo = await loginAs(base, 'hugo', 'Reinicio-12345');
+      await admin('PATCH', `/api/staff/${hugoId}`, { password: 'Reini6' });
+      const hugo = await loginAs(base, 'hugo', 'Reini6');
       await hugo('POST', '/api/password', { currentPassword: 'Reinicio-12345', newPassword: 'Definitiva-12345' });
       assert.equal((await hugo('GET', '/api/staff')).status, 403);
       assert.equal((await hugo('GET', '/api/audit')).status, 403);

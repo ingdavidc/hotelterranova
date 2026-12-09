@@ -39,7 +39,8 @@ export function normalizeUsername(value) {
   return username;
 }
 
-export const PASSWORD_MIN = 12;
+// Valor compartido por servidor y formularios (alta, reset, primer cambio y Mi cuenta).
+export const PASSWORD_MIN = 6;
 export const PASSWORD_MAX = 128;
 
 export function checkPassword(value, label = 'La contraseña') {

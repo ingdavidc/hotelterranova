@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Hotel } from 'lucide-react';
 import { sessionEvent, staffRequest } from './staffApi.js';
+import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
 import './admin.css';
 
 export function AccountForm({ changing, temporary = false, onComplete, onSignOut }) {
@@ -54,12 +55,12 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
           <div className="form-group">
             <label htmlFor="staff-new-password">Contraseña nueva</label>
             <input id="staff-new-password" className="admin-input" type="password" autoComplete="new-password"
-              value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={12} maxLength={128} required />
+              value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} required />
           </div>
           <div className="form-group">
             <label htmlFor="staff-confirm-password">Confirma la contraseña nueva</label>
             <input id="staff-confirm-password" className="admin-input" type="password" autoComplete="new-password"
-              value={confirmation} onChange={event => setConfirmation(event.target.value)} minLength={12} maxLength={128} required />
+              value={confirmation} onChange={event => setConfirmation(event.target.value)} minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} required />
           </div>
         </>
       )}

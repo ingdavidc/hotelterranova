@@ -5,6 +5,7 @@ import AdminDialog from './AdminDialog';
 import { PROFILE_IDS, PROFILES } from './roles.js';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
+import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
 
 const emptyStaff = { name: '', username: '', jobTitle: '', role: 'reception', active: true, password: '' };
 
@@ -82,9 +83,9 @@ function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
           <div className="form-group">
             <label htmlFor="staff-password">{employee ? 'Nueva contraseña temporal (opcional)' : 'Contraseña temporal'}</label>
             <input id="staff-password" name="password" type="password" className="admin-input" autoComplete="new-password"
-              minLength={12} maxLength={128} required={!employee} value={form.password} onChange={update}
+              minLength={PASSWORD_MIN} maxLength={PASSWORD_MAX} required={!employee} value={form.password} onChange={update}
               aria-describedby="staff-password-help" />
-            <p id="staff-password-help" className="text-sm text-gray">Mínimo 12 caracteres. La persona deberá cambiarla al ingresar.</p>
+            <p id="staff-password-help" className="text-sm text-gray">Mínimo {PASSWORD_MIN} caracteres. La persona deberá cambiarla al ingresar.</p>
           </div>
         )}
         {error && <p className="text-red mb-2" role="alert">{error}</p>}

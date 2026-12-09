@@ -37,14 +37,14 @@ La prueba local de la migración ejecuta PostgreSQL en memoria con un esquema m�
 
 ### Abrir el panel de personal
 
-Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 12 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.
+Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.
 
 ```powershell
 Read-Host 'Contraseña inicial' -MaskInput | npm run staff:bootstrap -- administrador "Administración Terranova"
 npm start
 ```
 
-Abre `http://127.0.0.1:4173/admin`. En el menú **Equipo** encontrarás **Personal**, **Turnos del equipo** y **Actividad del equipo**. El primer inicio de cada persona creada desde **Personal** exige cambiar su contraseña temporal. Administración puede desactivar o reactivar la cuenta y restablecer la contraseña temporal. Un cambio de perfil, desactivación o restablecimiento revoca sesiones existentes. Recepción y Aseo pueden consultar **Mis turnos** y actualizar su contraseña en **Mi cuenta**.
+Abre `http://127.0.0.1:4173/admin`. En el menú **Equipo** encontrarás **Personal**, **Turnos del equipo** y **Actividad del equipo**. Las contraseñas temporales (alta y restablecimiento) y las personales (primer cambio y **Mi cuenta**) deben tener entre 6 y 128 caracteres. El primer inicio de cada persona creada desde **Personal** exige cambiar su contraseña temporal y no habilita sus turnos hasta hacerlo. Administración puede desactivar o reactivar la cuenta y restablecer la contraseña temporal. Un cambio de perfil, desactivación o restablecimiento revoca sesiones existentes. Recepción y Aseo pueden consultar **Mis turnos** y actualizar su contraseña en **Mi cuenta**.
 
 Por defecto, la base se guarda en `%LOCALAPPDATA%\Terranova\terranova.sqlite` en Windows y en `$XDG_DATA_HOME/Terranova/terranova.sqlite` o `~/.local/share/Terranova/terranova.sqlite` en otros sistemas. `TERRANOVA_DB_PATH` permite especificar una base distinta para pruebas. Para respaldar localmente, detén el servidor y copia la base a una ubicación protegida. El alojamiento estático usa la demostración y requiere un servicio de aplicación y almacenamiento persistente para ofrecer el módulo por internet.
 
