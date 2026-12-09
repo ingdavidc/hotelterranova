@@ -9,7 +9,7 @@ import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
 
 const emptyStaff = { name: '', username: '', jobTitle: '', role: 'reception', active: true, password: '' };
 
-function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
+function StaffEditor({ employee, ownerId, recoveryPending, onCancel, onSaved }) {
   const [form, setForm] = useState(() => ({ ...emptyStaff, ...employee, password: '' }));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -25,7 +25,7 @@ function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
     setBusy(true);
     setError('');
     try {
-      await staffRequest(employee ? '/staff/' + employee.id : '/staff', {
+      const result = await staffRequest(employee ? '/staff/' + employee.id : '/staff', {
         method: employee ? 'PATCH' : 'POST',
         body: {
           name, username, jobTitle,
@@ -34,7 +34,10 @@ function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
           ...(password && { password }),
         },
       });
-      onSaved(employee ? 'Cambios guardados.' : 'Cuenta creada. Comparte la contraseña temporal con la persona por un canal privado.');
+      const message = employee
+        ? 'Cambios guardados.'
+        : 'Cuenta creada. Comparte la contraseña temporal con la persona por un canal privado.';
+      onSaved(result.recoveryWarning || message, Boolean(result.recoveryWarning));
     } catch (requestError) {
       setError(requestError.message);
       setBusy(false);
@@ -79,6 +82,11 @@ function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
             </select>
           </div>
         )}
+        {!isSelf && recoveryPending && (
+          <p className="text-red mb-2">
+            Solicitó recuperar el acceso. Confirma su identidad antes de asignar una nueva contraseña temporal.
+          </p>
+        )}
         {!isSelf && (
           <div className="form-group">
             <label htmlFor="staff-password">{employee ? 'Nueva contraseña temporal (opcional)' : 'Contraseña temporal'}</label>
@@ -101,12 +109,15 @@ function StaffEditor({ employee, ownerId, onCancel, onSaved }) {
 export default function StaffDirectory() {
   const { user } = useOutletContext();
   const { data, loading, error, refresh } = useStaffResource('/staff');
+  const recovery = useStaffResource('/password-recovery');
   const [query, setQuery] = useState('');
   const [profile, setProfile] = useState('');
   const [active, setActive] = useState('');
   const [editor, setEditor] = useState(null);
-  const [notice, setNotice] = useState('');
+  const [notice, setNotice] = useState(null);
   const team = data?.staff || [];
+  const pending = new Set(recovery.data?.requests.map(request => request.staffId));
+  const pendingTeam = team.filter(person => pending.has(person.id));
   const search = query.trim().toLocaleLowerCase('es-CO');
   const visibleTeam = team.filter(person =>
     (!profile || person.role === profile)
@@ -114,10 +125,18 @@ export default function StaffDirectory() {
     && [person.name, person.username, person.jobTitle || ''].some(value => value.toLocaleLowerCase('es-CO').includes(search))
   );
 
-  function saved(message) {
+  function saved(message, warning) {
     setEditor(null);
-    setNotice(message);
+    setNotice({ message, warning });
     refresh();
+    recovery.refresh();
+  }
+
+  // Tras un error el restablecimiento pudo quedar a medias: se consulta de nuevo la cola.
+  function closeEditor() {
+    setEditor(null);
+    refresh();
+    recovery.refresh();
   }
 
   return (
@@ -151,7 +170,35 @@ export default function StaffDirectory() {
           </select>
         </div>
       </div>
-      <p className="text-green mb-2" role="status">{notice}</p>
+      {notice && <p className={notice.warning ? 'text-red mb-2' : 'text-green mb-2'} role="status">{notice.message}</p>}
+      <div className="staff-heading mb-2">
+        <h3>Solicitudes de recuperación</h3>
+        {!recovery.error && (
+          <button type="button" className="admin-btn" onClick={recovery.refresh} disabled={recovery.loading}>
+            {recovery.loading ? 'Consultando…' : 'Actualizar solicitudes'}
+          </button>
+        )}
+      </div>
+      {!recovery.loading && !recovery.error && pendingTeam.length === 0 && (
+        <p className="text-gray mb-2">No hay solicitudes pendientes.</p>
+      )}
+      {recovery.error && (
+        <p className="text-red mb-2" role="alert">
+          No se pudieron consultar las solicitudes de recuperación. {recovery.error}{' '}
+          <button type="button" className="admin-btn" onClick={recovery.refresh}>Reintentar</button>
+        </p>
+      )}
+      {pendingTeam.length > 0 && (
+        <div className="mb-3" role="status">
+          <p className="text-red">
+            Solicitudes de recuperación pendientes: {pendingTeam.map(person => person.name + ' (' + person.username + ')').join(', ')}.
+          </p>
+          <p className="text-sm text-gray">
+            Confirma la identidad de cada persona, usa Editar para asignar una contraseña temporal y entrégala por un canal privado.
+            {pending.has(user.id) && ' Tu propia solicitud debe atenderla otra cuenta de Administración.'}
+          </p>
+        </div>
+      )}
       {loading && <p role="status">Cargando personal…</p>}
       {error && <p className="text-red" role="alert">{error} <button className="admin-btn" onClick={refresh}>Reintentar</button></p>}
       {!loading && !error && visibleTeam.length === 0 && <p className="text-gray">No hay personas que coincidan con estos filtros.</p>}
@@ -165,12 +212,14 @@ export default function StaffDirectory() {
             </div>
             <p>{person.jobTitle || PROFILES[person.role]?.label}</p>
             <p className="text-gray text-sm">{person.username} · {PROFILES[person.role]?.label}</p>
+            {pending.has(person.id) && <p className="text-red text-sm">Solicita nueva contraseña</p>}
             <button type="button" className="admin-btn staff-secondary mt-2" aria-label={'Editar a ' + person.name}
               onClick={() => setEditor({ employee: person })}>Editar</button>
           </li>
         ))}
       </ul>
-      {editor && <StaffEditor employee={editor.employee} ownerId={user.id} onCancel={() => setEditor(null)} onSaved={saved} />}
+      {editor && <StaffEditor employee={editor.employee} ownerId={user.id} recoveryPending={pending.has(editor.employee?.id)}
+        onCancel={closeEditor} onSaved={saved} />}
     </section>
   );
 }

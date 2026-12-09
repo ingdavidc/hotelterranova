@@ -5,7 +5,48 @@ import { sessionEvent, staffRequest } from './staffApi.js';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
 import './admin.css';
 
+function RecoveryForm({ onBack }) {
+  const [username, setUsername] = useState('');
+  const [status, setStatus] = useState({ waiting: false, sent: false, error: '' });
+
+  async function submit(event) {
+    event.preventDefault();
+    setStatus({ waiting: true, sent: false, error: '' });
+    try {
+      await staffRequest('/password-recovery', { method: 'POST', body: { username } });
+      setStatus({ waiting: false, sent: true, error: '' });
+    } catch (error) {
+      setStatus({ waiting: false, sent: false, error: error.message });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} aria-label="Recuperar acceso">
+      {status.sent ? (
+        <p className="mb-3" role="status">
+          Si tu cuenta está activa, la solicitud quedó registrada. Comunícate con Administración para verificar tu identidad y recibir una nueva contraseña temporal.
+        </p>
+      ) : (
+        <>
+          <p className="text-gray mb-3">Escribe tu usuario para pedir una nueva contraseña temporal a Administración.</p>
+          <div className="form-group">
+            <label htmlFor="staff-recovery-user">Usuario</label>
+            <input id="staff-recovery-user" className="admin-input" autoComplete="username" autoCapitalize="none"
+              value={username} onChange={event => setUsername(event.target.value)} required />
+          </div>
+          {status.error && <p className="text-red mb-3" role="alert">{status.error}</p>}
+          <button className="admin-btn admin-btn-primary" disabled={status.waiting}>
+            {status.waiting ? 'Enviando…' : 'Solicitar recuperación'}
+          </button>
+        </>
+      )}
+      <button className="admin-btn mt-2" type="button" onClick={onBack} disabled={status.waiting}>Volver al ingreso</button>
+    </form>
+  );
+}
+
 export function AccountForm({ changing, temporary = false, onComplete, onSignOut }) {
+  const [recovering, setRecovering] = useState(false);
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
@@ -32,6 +73,8 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
       setStatus({ waiting: false, error: error.message });
     }
   }
+
+  if (recovering) return <RecoveryForm onBack={() => setRecovering(false)} />;
 
   return (
     <form onSubmit={submit} aria-label={changing ? 'Cambiar contraseña' : 'Acceso del personal'}>
@@ -68,6 +111,12 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
       <button className="admin-btn admin-btn-primary" disabled={status.waiting}>
         {status.waiting ? 'Guardando…' : temporary ? 'Activar mi cuenta' : changing ? 'Cambiar contraseña' : 'Ingresar'}
       </button>
+      {!changing && (
+        <button className="admin-btn mt-2" type="button" disabled={status.waiting}
+          onClick={() => { setPassword(''); setStatus({ waiting: false, error: '' }); setRecovering(true); }}>
+          Olvidé mi contraseña
+        </button>
+      )}
       {onSignOut && <button className="admin-btn mt-2" type="button" onClick={onSignOut}>Cerrar sesión</button>}
     </form>
   );

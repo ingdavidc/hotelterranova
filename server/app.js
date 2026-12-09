@@ -55,6 +55,7 @@ const ROUTES = new Set([
   'GET /staff', 'POST /staff', 'PATCH /staff/:id',
   'GET /shifts', 'POST /shifts', 'PATCH /shifts/:id',
   'GET /me/shifts', 'GET /audit',
+  'GET /password-recovery', 'POST /password-recovery',
 ]);
 const PATHS = new Set([...ROUTES].map((r) => r.split(' ')[1]));
 const ALLOWED_WHILE_TEMP_PASSWORD = new Set(['GET /session', 'POST /logout', 'POST /password']);
@@ -279,6 +280,16 @@ export function createApp({ dbPath = ':memory:', distDir, origin, secureCookie =
     send(res, 200, { user: publicUser(db.prepare('SELECT * FROM staff WHERE id = ?').get(user.id)) });
   }
 
+  // Pública: responde igual exista o no la cuenta y no toca credenciales ni sesiones.
+  function requestRecovery(res, body) {
+    const username = normalizeUsername(body.username);
+    db.prepare(
+      `INSERT OR IGNORE INTO password_recovery (staff_id, requested_at)
+       SELECT id, ? FROM staff WHERE username = ? AND active = 1`,
+    ).run(new Date().toISOString(), username);
+    send(res, 202, { ok: true });
+  }
+
   // ---------- Handlers: personal ----------
   const STAFF_KEYS = ['name', 'username', 'jobTitle', 'role', 'active', 'password'];
 
@@ -350,6 +361,7 @@ export function createApp({ dbPath = ':memory:', distDir, origin, secureCookie =
         throw error;
       }
       if (roleChanged || deactivated || passwordHash) revokeSessions(id);
+      if (passwordHash) db.prepare('DELETE FROM password_recovery WHERE staff_id = ?').run(id);
       if (profileChanged) audit(actor, 'staff.update', next.name);
       if (roleChanged) audit(actor, 'staff.role', next.name);
       if (deactivated) audit(actor, 'staff.deactivate', next.name);
@@ -482,6 +494,7 @@ export function createApp({ dbPath = ':memory:', distDir, origin, secureCookie =
     const body = mutation ? await readJson(req) : {};
 
     if (key === 'POST /login') return login(req, res, body);
+    if (key === 'POST /password-recovery') return requestRecovery(res, body);
 
     const auth = authenticate(req);
     if (key === 'GET /session') return send(res, 200, { user: auth ? publicUser(auth.user) : null });
@@ -500,6 +513,17 @@ export function createApp({ dbPath = ':memory:', distDir, origin, secureCookie =
     switch (key) {
       case 'POST /password':
         return changePassword(res, body, auth);
+      case 'GET /password-recovery': {
+        requireRole(user, 'admin');
+        const requests = db
+          .prepare(
+            `SELECT r.staff_id, r.requested_at FROM password_recovery r JOIN staff e ON e.id = r.staff_id
+             WHERE e.active = 1 ORDER BY r.requested_at, r.staff_id`,
+          )
+          .all()
+          .map((r) => ({ staffId: r.staff_id, requestedAt: r.requested_at }));
+        return send(res, 200, { requests });
+      }
       case 'GET /staff':
         requireRole(user, 'admin');
         return send(res, 200, { staff: db.prepare('SELECT * FROM staff ORDER BY active DESC, name COLLATE NOCASE, id').all().map(publicUser) });

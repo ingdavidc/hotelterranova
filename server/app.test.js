@@ -267,6 +267,55 @@ describe('personal', () => {
   });
 });
 
+describe('recuperación de acceso', () => {
+  test('respuesta uniforme, una pendiente por cuenta, permisos y cierre con el restablecimiento', async () => {
+    const { app, base, close } = await boot();
+    try {
+      seed(app, { name: 'Ana Admin', username: 'ana', role: 'admin' });
+      const ritaId = seed(app, { name: 'Rita', username: 'rita', role: 'reception' });
+      const offId = seed(app, { name: 'Omar', username: 'omar', role: 'reception' });
+      app.db.prepare('UPDATE staff SET active = 0 WHERE id = ?').run(offId);
+      seed(app, { name: 'Tomás Temporal', username: 'tomas', role: 'admin', mustChange: true });
+      const rita = await loginAs(base, 'rita');
+      const before = app.db.prepare('SELECT * FROM staff WHERE id = ?').get(ritaId);
+
+      const anonymous = client(base);
+      const answers = [];
+      for (const username of ['rita', ' RITA ', 'nadie', 'omar']) {
+        const res = await anonymous('POST', '/api/password-recovery', { username, note: 'texto libre' });
+        answers.push([res.status, res.body]);
+      }
+      for (const answer of answers) assert.deepEqual(answer, [202, { ok: true }]);
+      assert.equal((await anonymous('POST', '/api/password-recovery', { username: 'x' })).status, 400);
+      assert.equal((await anonymous('POST', '/api/password-recovery', { username: 'rita' }, { origin: 'http://evil.example' })).status, 403);
+      assert.equal(app.db.prepare('SELECT COUNT(*) AS n FROM password_recovery').get().n, 1);
+      assert.deepEqual(app.db.prepare('SELECT * FROM staff WHERE id = ?').get(ritaId), before);
+      assert.equal((await rita('GET', '/api/session')).body.user.username, 'rita');
+
+      assert.equal((await anonymous('GET', '/api/password-recovery')).status, 401);
+      assert.equal((await rita('GET', '/api/password-recovery')).status, 403);
+      const temporaryAdmin = await loginAs(base, 'tomas');
+      assert.equal((await temporaryAdmin('GET', '/api/password-recovery')).status, 403);
+
+      const admin = await loginAs(base, 'ana');
+      const { requests } = (await admin('GET', '/api/password-recovery')).body;
+      assert.equal(requests.length, 1);
+      assert.deepEqual(Object.keys(requests[0]).sort(), ['requestedAt', 'staffId']);
+      assert.equal(requests[0].staffId, ritaId);
+
+      // Ni otros cambios ni un restablecimiento rechazado cierran la solicitud.
+      await admin('PATCH', `/api/staff/${ritaId}`, { jobTitle: 'Noche' });
+      assert.equal((await admin('PATCH', `/api/staff/${ritaId}`, { password: 'Cinco' })).status, 400);
+      assert.equal((await admin('GET', '/api/password-recovery')).body.requests.length, 1);
+
+      assert.equal((await admin('PATCH', `/api/staff/${ritaId}`, { password: 'Tempo6' })).status, 200);
+      assert.deepEqual((await admin('GET', '/api/password-recovery')).body, { requests: [] });
+      const again = await loginAs(base, 'rita', 'Tempo6');
+      assert.equal((await again('GET', '/api/session')).body.user.mustChangePassword, true);
+    } finally { await close(); }
+  });
+});
+
 describe('turnos', () => {
   async function setup() {
     const ctx = await boot();

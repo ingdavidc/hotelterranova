@@ -45,6 +45,10 @@ export function openDb(path = defaultDbPath()) {
       expires_at INTEGER NOT NULL
     );
     CREATE INDEX IF NOT EXISTS sessions_user ON sessions(user_id);
+    CREATE TABLE IF NOT EXISTS password_recovery (
+      staff_id INTEGER PRIMARY KEY REFERENCES staff(id) ON DELETE CASCADE,
+      requested_at TEXT NOT NULL
+    );
     CREATE TABLE IF NOT EXISTS shifts (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_id INTEGER NOT NULL REFERENCES staff(id),

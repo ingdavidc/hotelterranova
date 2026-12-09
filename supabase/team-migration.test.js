@@ -24,26 +24,31 @@ test('PostgreSQL aplica la migración y respeta el ciclo de personal y turnos', 
     'create table auth.users(id uuid primary key, email text)',
   ].join(';'));
   await db.exec(await readFile(migration, 'utf8'));
+  await db.exec(await readFile(new URL('./migrations/20261209223200_staff_password_recovery.sql', import.meta.url), 'utf8'));
   await db.query('insert into auth.users values ($1, $2), ($3, $4), ($5, $6)', [
     ownerAuth, 'admin@example.com', cleanerAuth, 'aseo@example.com', frontDeskAuth, 'recepcion@example.com',
   ]);
 
-  async function call(operation, token = null, payload = {}) {
-    const { rows } = await db.query('select public.terranova_team($1, $2, $3::jsonb) as result', [
+  async function call(operation, token = null, payload = {}, rpc = 'terranova_team') {
+    const { rows } = await db.query('select public.' + rpc + '($1, $2, $3::jsonb) as result', [
       operation, token, JSON.stringify(payload),
     ]);
     return rows[0].result;
   }
+  const recovery = (operation, token, payload) => call(operation, token, payload, 'terranova_password_recovery');
 
   await t.test('ningún rol del navegador puede acceder al RPC ni al esquema privado', async () => {
     for (const role of ['anon', 'authenticated']) {
       await db.exec('set role ' + role);
       await assert.rejects(call('session'), { code: '42501' });
       await assert.rejects(db.query('select id from terranova.staff'), { code: '42501' });
+      await assert.rejects(recovery('request', null, { username: 'admin-demo' }), { code: '42501' });
+      await assert.rejects(db.query('select staff_id from terranova.password_recovery'), { code: '42501' });
       await db.exec('reset role');
     }
     await db.exec('set role service_role');
     await assert.rejects(db.query('select id from terranova.staff'), { code: '42501' });
+    await assert.rejects(db.query('select staff_id from terranova.password_recovery'), { code: '42501' });
     assert.deepEqual(await call('session'), { user: null });
   });
 
@@ -111,5 +116,35 @@ test('PostgreSQL aplica la migración y respeta el ciclo de personal y turnos', 
     assert.ok(events.includes('staff.deactivate'));
     assert.ok(events.includes('staff.reactivate'));
     assert.ok(events.includes('shift.restore'));
+  });
+
+  await t.test('recuperación: una pendiente por cuenta activa y consulta o cierre solo de Administración', async () => {
+    for (const username of ['recepcion-demo', ' RECEPCION-DEMO ', 'sin-cuenta']) {
+      assert.deepEqual(await recovery('request', null, { username }), { ok: true });
+    }
+    const { requests } = await recovery('list', ownerToken);
+    assert.deepEqual(requests.map(request => request.staffId), [frontDeskId]);
+    assert.deepEqual(Object.keys(requests[0]).sort(), ['requestedAt', 'staffId']);
+    // La solicitud no altera la sesión ni exige cambiar la contraseña.
+    assert.equal((await call('session', frontDeskToken)).user.mustChangePassword, false);
+    await assert.rejects(recovery('list', null), { code: 'PT401' });
+    await assert.rejects(recovery('list', frontDeskToken), { code: 'PT403' });
+    await assert.rejects(recovery('resolve', frontDeskToken, { id: frontDeskId }), { code: 'PT403' });
+
+    await call('staff_update', ownerToken, { id: frontDeskId, active: false });
+    assert.deepEqual(await recovery('list', ownerToken), { requests: [] });
+    await call('staff_update', ownerToken, { id: frontDeskId, active: true });
+
+    await call('staff_reset_begin', ownerToken, { id: frontDeskId });
+    assert.equal((await recovery('list', ownerToken)).requests.length, 1);
+    const { requestId } = await recovery('snapshot', ownerToken, { id: frontDeskId });
+    assert.match(requestId, /^[a-f0-9-]{36}$/);
+    const original = { id: frontDeskId, requestId };
+    assert.deepEqual(await recovery('resolve', ownerToken, original), { ok: true });
+    assert.deepEqual(await recovery('list', ownerToken), { requests: [] });
+
+    await recovery('request', null, { username: 'recepcion-demo' });
+    assert.deepEqual(await recovery('resolve', ownerToken, original), { ok: true });
+    assert.deepEqual((await recovery('list', ownerToken)).requests.map(request => request.staffId), [frontDeskId]);
   });
 });

@@ -162,6 +162,58 @@ test('una redirección del proveedor se rechaza sin reenviar claves ni leer el c
   assert.equal(redirect.bodyUsed, false);
 });
 
+test('la solicitud de recuperación es pública, uniforme y no consulta Auth', async () => {
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_password_recovery');
+    assert.equal(step.body.p_op, 'request');
+    assert.equal(step.body.p_token, null);
+    return rpcResult({ ok: true });
+  });
+  for (const username of [' Aseo.Demo ', 'sin-cuenta']) {
+    const response = await handleTeamRequest(prepareRequest('/api/password-recovery', {
+      method: 'POST', body: { username, note: 'texto libre' },
+    }), ENV, fake.send);
+    assert.equal(response.status, 202);
+    assert.deepEqual(await response.json(), { ok: true });
+  }
+  assert.deepEqual(fake.calls[0].body.p_data, { username: 'aseo.demo' });
+  assert.equal(fake.calls.length, 2);
+  const foreign = await handleTeamRequest(prepareRequest('/api/password-recovery', {
+    method: 'POST', origin: 'https://otro.example', body: { username: 'aseo.demo' },
+  }), ENV, fake.send);
+  assert.equal(foreign.status, 403);
+  assert.equal(fake.calls.length, 2);
+});
+
+test('el reset cierra únicamente la solicitud observada tras un cambio confirmado', async () => {
+  const requestId = '00000000-0000-4000-8000-000000000002';
+  const cases = [
+    { auth: 200, queue: 200, requestId, status: 200, closes: true },
+    { auth: 500, queue: 200, requestId, status: 503, closes: false },
+    { auth: 200, queue: 500, requestId, status: 200, closes: true, warning: true },
+    { auth: 200, queue: 200, requestId: null, status: 200, closes: false },
+  ];
+  for (const scenario of cases) {
+    const fake = transport(step => {
+      if (step.body?.p_op === 'snapshot') return rpcResult({ requestId: scenario.requestId });
+      if (step.body?.p_op === 'staff_reset_begin') return rpcResult({ authId: AUTH_ID, staffMember: { id: 7 } });
+      if (step.path === '/auth/v1/admin/users/' + AUTH_ID) return Response.json({}, { status: scenario.auth });
+      if (step.body?.p_op === 'resolve') return Response.json({ ok: true }, { status: scenario.queue });
+      assert.fail('Solicitud inesperada: ' + step.path);
+    });
+    const response = await handleTeamRequest(prepareRequest('/api/staff/7', {
+      method: 'PATCH', session: SESSION, body: { password: 'Tempo6' },
+    }), ENV, fake.send);
+    const body = await response.json();
+    assert.equal(response.status, scenario.status);
+    assert.equal(fake.calls.length, scenario.closes ? 4 : 3);
+    assert.equal(fake.calls[0].body.p_op, 'snapshot');
+    if (scenario.closes) assert.deepEqual(fake.calls[3].body.p_data, { id: 7, requestId });
+    if (scenario.warning) assert.match(body.recoveryWarning, /sigue pendiente/);
+    else assert.equal(body.recoveryWarning, undefined);
+  }
+});
+
 test('una solicitud originada fuera del panel se rechaza antes de consultar al proveedor', async () => {
   const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
   const response = await handleTeamRequest(prepareRequest('/api/logout', { method: 'POST', origin: 'https://otro.example' }), ENV, fake.send);

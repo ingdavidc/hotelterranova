@@ -91,8 +91,8 @@ export function createProvider(env, transport = fetch) {
   }
 
   return {
-    async call(op, token, args = {}) {
-      const { response, data } = await send('/rest/v1/rpc/terranova_team', env.SUPABASE_SECRET_KEY, 'POST', {
+    async call(op, token, args = {}, rpc = 'terranova_team') {
+      const { response, data } = await send('/rest/v1/rpc/' + rpc, env.SUPABASE_SECRET_KEY, 'POST', {
         p_op: op, p_token: token, p_data: args,
       });
       if (response.ok && data) return data;
@@ -176,8 +176,14 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     const token = requestToken(request);
     const hash = token ? await hashToken(token) : null;
     const call = (op, args) => provider.call(op, hash, args);
+    const recovery = (op, args) => provider.call(op, hash, args, 'terranova_password_recovery');
 
     switch (method + ' ' + route) {
+      case 'POST /api/password-recovery':
+        await provider.call('request', null, { username: normalizeUsername(body.username) }, 'terranova_password_recovery');
+        return respond(202, { ok: true });
+      case 'GET /api/password-recovery':
+        return respond(200, await recovery('list'));
       case 'GET /api/session':
         return respond(200, await call('session'));
       case 'POST /api/login': {
@@ -241,12 +247,21 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         if (staffId) {
           const data = validateStaff(body);
           const id = Number(staffId);
+          const pending = body.password ? await recovery('snapshot', { id }) : null;
           let result;
           if (Object.keys(data).length) result = await call('staff_update', { ...data, id });
           if (body.password) {
             const account = await call('staff_reset_begin', { id });
             await provider.resetIdentity(account.authId, body.password);
-            return respond(200, { staffMember: account.staffMember });
+            let recoveryWarning;
+            if (pending.requestId) {
+              try {
+                await recovery('resolve', { id, requestId: pending.requestId });
+              } catch {
+                recoveryWarning = 'La contraseña temporal se guardó. La solicitud sigue pendiente. Puedes reintentar el restablecimiento.';
+              }
+            }
+            return respond(200, { staffMember: account.staffMember, recoveryWarning });
           }
           if (!result) throw badRequest('Indica qué dato deseas actualizar.');
           return respond(200, result);

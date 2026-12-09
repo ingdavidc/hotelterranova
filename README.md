@@ -35,6 +35,16 @@ npm run build
 
 La prueba local de la migración ejecuta PostgreSQL en memoria con un esquema mínimo simulado de Supabase Auth. Las pruebas del intermediario HTTP usan respuestas simuladas. El piloto alojado deberá validar la configuración efectiva de Auth, Data API y Pages antes de incorporar datos reales.
 
+### Recuperar el acceso del personal
+
+- **Empleado:** en el ingreso, elige **Olvidé mi contraseña**, escribe tu usuario y comunícate con Administración. La pantalla responde igual exista o no la cuenta. La solicitud no cambia tu contraseña ni cierra sesiones. Al recibir la contraseña temporal, ingresa y crea una personal.
+- **Administración:** en **Equipo → Personal** aparecen las solicitudes pendientes. Cualquier visitante puede enviar una con un usuario ajeno, así que confirma la identidad de la persona antes de actuar. Usa **Editar**, asigna una nueva contraseña temporal y entrégala por un canal privado. La solicitud se cierra solo cuando el restablecimiento termina bien; si aparece un error, repítelo.
+- Nadie puede restablecer su propia contraseña desde **Personal**. Si la única cuenta de Administración pierde el acceso, este flujo no la recupera; conviene mantener una segunda cuenta de Administración.
+
+#### Actualizar Supabase antes de desplegar
+
+Aplica en el SQL Editor de Supabase, una sola vez y después de la migración de personal, la [migración de recuperación de acceso](supabase/migrations/20261209223200_staff_password_recovery.sql). Aplica la migración antes de desplegar Pages para habilitar las solicitudes y el restablecimiento desde Personal. El servidor local crea su tabla al iniciar.
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.
