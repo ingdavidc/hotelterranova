@@ -1,8 +1,7 @@
-import { createContext, useContext, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
+import { AdminContext } from './AdminContext.js';
 import { applyExtraCharges, createRecordId } from './extraCharges';
 import { applyCheckIn, applyCheckOut } from './cash';
-
-const AdminContext = createContext();
 
 const initialState = {
   rooms: [
@@ -20,8 +19,6 @@ const initialState = {
   ],
   salesHistory: [],
 };
-
-export const useAdmin = () => useContext(AdminContext);
 
 export const AdminProvider = ({ children }) => {
   const [state, setState] = useState(initialState);

@@ -1,8 +1,9 @@
 import { useState, useRef } from 'react';
-import { useAdmin } from './AdminContext';
+import { useAdmin } from './AdminContext.js';
 import { Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X } from 'lucide-react';
 import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
+import AdminDialog from './AdminDialog';
 
 export default function Reception() {
   const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = useAdmin();
@@ -237,9 +238,7 @@ export default function Reception() {
 
       {/* MODAL DE LIQUIDACIÓN DE CHECK-OUT */}
       {checkoutRoom && (
-        <div className="admin-modal-overlay">
-          <div className="admin-modal">
-            <h2>Liquidación de Check-Out: Hab. {checkoutRoom.id}</h2>
+        <AdminDialog title={`Liquidación de salida · Hab. ${checkoutRoom.id}`} onCancel={closeCheckout}>
             <p>Huésped: <strong>{checkoutRoom.guest}</strong></p>
             <hr className="my-4"/>
             
@@ -334,19 +333,16 @@ export default function Reception() {
             </div>
 
             {checkoutError && <p role="alert" className="text-sm mt-2 text-red">{checkoutError}</p>}
-            <div className="flex gap-2 mt-4">
+            <div className="admin-dialog-actions">
               <button className="admin-btn admin-btn-danger" onClick={confirmCheckOut}>Confirmar Check-Out y Liberar</button>
               <button className="admin-btn" style={{backgroundColor: '#ccc'}} onClick={closeCheckout}>Cancelar</button>
             </div>
-          </div>
-        </div>
+        </AdminDialog>
       )}
 
       {/* MODAL DE CONSUMOS EXTRAS */}
       {extraRoomId && (
-        <div className="admin-modal-overlay">
-          <div className="admin-modal" style={{maxWidth: '500px'}}>
-            <h2>Añadir Consumos: Hab. {extraRoomId}</h2>
+        <AdminDialog title={`Añadir consumos · Hab. ${extraRoomId}`} onCancel={handleCancelExtra}>
             
             <form onSubmit={handleAddExtraToCart} className="mt-4" style={{ backgroundColor: '#f8f9fa', padding: '15px', borderRadius: '8px', border: '1px solid #eee' }}>
               <h4 className="mb-2 text-sm text-gray">1. Agregar producto a la lista</h4>
@@ -405,7 +401,7 @@ export default function Reception() {
                 </div>
               </div>
 
-              <button type="submit" className="admin-btn" style={{ width: '100%', marginTop: '10px', backgroundColor: '#e1b12c', color: '#fff' }}>
+              <button type="submit" className="admin-btn admin-btn-primary mt-2">
                 <Plus size={16} style={{display: 'inline', marginRight: '5px'}}/> Añadir a la lista
               </button>
             </form>
@@ -435,10 +431,9 @@ export default function Reception() {
               <p role="alert" className="text-sm mt-2 text-red">{extraError}</p>
             )}
 
-            <div className="flex gap-2 mt-4 pt-4 border-t">
+            <div className="admin-dialog-actions">
               <button
-                className="admin-btn"
-                style={{ flex: 1, backgroundColor: extraCart.length > 0 ? 'var(--color-primary)' : '#ccc' }} 
+                className="admin-btn admin-btn-primary"
                 onClick={handleSaveAllExtras}
                 disabled={extraCart.length === 0}
               >
@@ -446,8 +441,7 @@ export default function Reception() {
               </button>
               <button className="admin-btn" style={{backgroundColor: '#eee', color: '#333'}} onClick={handleCancelExtra}>Cancelar</button>
             </div>
-          </div>
-        </div>
+        </AdminDialog>
       )}
 
       {/* INTERFAZ NORMAL */}
@@ -719,7 +713,7 @@ export default function Reception() {
                       target="_blank"
                       rel="noreferrer"
                       className="admin-btn"
-                      style={{ flex: '1 1 45%', backgroundColor: '#25D366', color: '#fff', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', textDecoration: 'none' }}
+                      style={{ flex: '1 1 45%', backgroundColor: '#166534', color: '#fff', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', textDecoration: 'none' }}
                       onClick={(e) => {
                         if (!room.guestDetails || !room.guestDetails.phone) {
                           e.preventDefault();

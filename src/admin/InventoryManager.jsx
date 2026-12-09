@@ -1,6 +1,6 @@
-import React, { useState } from 'react';
-import { useAdmin } from './AdminContext';
-import { Package, Plus, Trash2, Edit2, ShoppingBag } from 'lucide-react';
+import { useState } from 'react';
+import { useAdmin } from './AdminContext.js';
+import { Package, Plus, Trash2, ShoppingBag } from 'lucide-react';
 
 export default function InventoryManager() {
   const { inventoryItems, addInventoryItem, updateInventoryItem, deleteInventoryItem } = useAdmin();

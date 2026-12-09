@@ -1,6 +1,7 @@
-import React, { useState } from 'react';
-import { useSiteContent } from '../context/SiteContentContext';
+import { useState } from 'react';
+import { useSiteContent } from '../context/SiteContentContext.js';
 import { Plus, Trash2, Save, Type, BedDouble, Star } from 'lucide-react';
+import { serviceIcons } from '../serviceIcons';
 
 export default function SiteManager() {
   const { 
@@ -163,8 +164,14 @@ export default function SiteManager() {
                       <input type="text" className="admin-input" value={service.title} onChange={(e) => updateService(service.id, {title: e.target.value})} />
                     </div>
                     <div className="form-group">
-                      <label>Nombre del Icono (Lucide)</label>
-                      <input type="text" className="admin-input" value={service.icon} onChange={(e) => updateService(service.id, {icon: e.target.value})} />
+                      <label htmlFor={`service-icon-${service.id}`}>Icono del servicio</label>
+                      <select id={`service-icon-${service.id}`} className="admin-select"
+                        value={Object.hasOwn(serviceIcons, service.icon) ? service.icon : 'Star'}
+                        onChange={(e) => updateService(service.id, { icon: e.target.value })}>
+                        {Object.entries(serviceIcons).map(([name, { label }]) => (
+                          <option key={name} value={name}>{label}</option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                   <div className="form-group mb-2">

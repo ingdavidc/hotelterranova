@@ -1,12 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { Calendar, Users, MapPin, ChevronRight, Menu, X, Star, Wind, Wifi, Coffee, Car, ChevronLeft, MessageCircle } from 'lucide-react';
-import * as LucideIcons from 'lucide-react';
-import { useSiteContent } from './context/SiteContentContext';
+import { useState, useEffect } from 'react';
+import { Calendar, Users, MapPin, ChevronRight, Menu, X, Star, Wind, Wifi, Coffee, Lock, ChevronLeft, MessageCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
+import { useSiteContent } from './context/SiteContentContext.js';
+import { serviceIcons } from './serviceIcons';
 
 // Helper component para renderizar iconos dinámicamente desde un string
 const DynamicIcon = ({ name, size, className }) => {
-  const IconComponent = LucideIcons[name];
-  if (!IconComponent) return <Star size={size} className={className} />;
+  const IconComponent = Object.hasOwn(serviceIcons, name) ? serviceIcons[name].icon : Star;
   return <IconComponent size={size} className={className} />;
 };
 
@@ -250,9 +250,9 @@ export default function App() {
         <div className="footer__bottom">
           <p>&copy; {new Date().getFullYear()} Hotel Terranova Saravena. Todos los derechos reservados.</p>
           <div className="footer__socials" style={{ alignItems: 'center' }}>
-            <a href="/admin" style={{ color: 'var(--color-primary)', marginRight: '1rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
-              <LucideIcons.Lock size={16} /> Panel Admin
-            </a>
+            <Link to="/admin" style={{ color: 'var(--color-primary)', marginRight: '1rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
+              <Lock size={16} /> Panel Admin
+            </Link>
             <a href="#">Facebook</a>
             <a href="#">Instagram</a>
           </div>

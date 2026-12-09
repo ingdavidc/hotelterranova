@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { useAdmin } from './AdminContext';
+import { useState } from 'react';
+import { useAdmin } from './AdminContext.js';
 import { Plus, Trash2 } from 'lucide-react';
 
 export default function RoomsManager() {
@@ -71,8 +71,9 @@ export default function RoomsManager() {
               
               <div className="room-controls">
                 <div className="control-group">
-                  <label>Ocupación:</label>
+                  <label htmlFor={`room-status-${room.id}`}>Ocupación</label>
                   <select 
+                    id={`room-status-${room.id}`}
                     value={room.status}
                     onChange={(e) => updateRoomStatus(room.id, e.target.value)}
                     className="admin-select"
@@ -84,8 +85,9 @@ export default function RoomsManager() {
                 </div>
 
                 <div className="control-group">
-                  <label>Aseo:</label>
+                  <label htmlFor={`room-clean-${room.id}`}>Aseo</label>
                   <select 
+                    id={`room-clean-${room.id}`}
                     value={room.cleanStatus}
                     onChange={(e) => updateCleanStatus(room.id, e.target.value)}
                     className="admin-select"
@@ -96,9 +98,10 @@ export default function RoomsManager() {
                 </div>
 
                 <div className="control-group switch-group">
-                  <label>Reserva Online:</label>
+                  <label htmlFor={`room-online-${room.id}`}>Reserva en línea</label>
                   <label className="switch">
                     <input 
+                      id={`room-online-${room.id}`}
                       type="checkbox" 
                       checked={room.isOnline} 
                       onChange={() => toggleOnlineStatus(room.id)}

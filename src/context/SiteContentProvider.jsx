@@ -1,8 +1,5 @@
-import React, { createContext, useState, useContext } from 'react';
-
-const SiteContentContext = createContext();
-
-export const useSiteContent = () => useContext(SiteContentContext);
+import { useState } from 'react';
+import { SiteContentContext } from './SiteContentContext.js';
 
 export const SiteContentProvider = ({ children }) => {
   const [heroContent, setHeroContent] = useState({

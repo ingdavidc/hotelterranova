@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAdmin } from './AdminContext';
+import { useAdmin } from './AdminContext.js';
 import { summarizeDay, pendingTotal } from './cash';
 import { Users, CheckCircle, Clock, AlertTriangle, DollarSign, TrendingUp, CreditCard } from 'lucide-react';
 
@@ -86,33 +86,36 @@ export default function Dashboard() {
           <div className="admin-panel-header">
             <h2>Huéspedes Actuales</h2>
           </div>
-          <table className="admin-table">
-            <thead>
-              <tr>
-                <th>Habitación</th>
-                <th>Huésped</th>
-                <th>Salida</th>
-                <th>Deuda Extras</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rooms.filter(r => r.status === 'ocupada').map(room => {
-                const pending = pendingTotal(room);
-                return (
-                <tr key={room.id}>
-                  <td><strong>{room.id}</strong></td>
-                  <td>{room.guest}</td>
-                  <td>{room.checkout}</td>
-                  <td>{pending > 0 ? <span className="text-red font-bold">${pending.toLocaleString()}</span> : <span className="text-green">Al día</span>}</td>
-                </tr>
-              )})}
-              {occupiedRooms === 0 && (
+          <div className="admin-table-scroll" role="region" aria-label="Tabla de huéspedes actuales" tabIndex={0}>
+            <table className="admin-table">
+              <thead>
                 <tr>
-                  <td colSpan="4" className="text-center">No hay huéspedes actuales.</td>
+                  <th>Habitación</th>
+                  <th>Huésped</th>
+                  <th>Salida</th>
+                  <th>Deuda extras</th>
                 </tr>
-              )}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rooms.filter(r => r.status === 'ocupada').map(room => {
+                  const pending = pendingTotal(room);
+                  return (
+                    <tr key={room.id}>
+                      <td><strong>{room.id}</strong></td>
+                      <td>{room.guest}</td>
+                      <td>{room.checkout}</td>
+                      <td>{pending > 0 ? <span className="text-red font-bold">${pending.toLocaleString()}</span> : <span className="text-green">Al día</span>}</td>
+                    </tr>
+                  );
+                })}
+                {occupiedRooms === 0 && (
+                  <tr>
+                    <td colSpan="4" className="text-center">No hay huéspedes actuales.</td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
         </div>
 
         <div className="admin-panel">

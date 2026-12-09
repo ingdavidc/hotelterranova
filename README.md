@@ -7,7 +7,7 @@ Aplicación React y Vite con el sitio público del hotel y un panel de demostrac
 ```sh
 npm ci
 npm run dev
-node --test src/admin/*.test.js
+npm test
 npm run lint
 npm run build
 ```
@@ -15,3 +15,23 @@ npm run build
 Abre `/admin/reception` para probar el panel. Usa una habitación ocupada de la demo y registra en el mismo carrito un producto pagado y otro pendiente. Comprueba que ambos aparezcan en la liquidación, que se descuente el stock de los dos y que el tablero muestre el primer importe como cobrado y el segundo como saldo. Si una línea excede las existencias o cambia su precio, el lote se rechaza y el carrito queda disponible para corregirlo.
 
 La demo cobra todo el hospedaje al ingreso. La salida liquida únicamente los consumos pendientes, guarda el método y la referencia cuando aplica y deja la habitación pendiente de aseo. El tablero calcula los ingresos por día en la zona horaria de Bogotá.
+
+## Auditoría funcional
+
+| Área | Estado y brecha principal |
+| --- | --- |
+| Recepción | Registro de ingresos, salidas, acompañantes, objetos entregados y comprobantes. Falta conservar el historial de estadías y ordenar las llegadas y salidas por fecha. |
+| Caja | El hospedaje se registra al ingreso, los consumos se cobran al guardar o al cerrar y el tablero informa la jornada de Bogotá. Faltan anticipos, pagos divididos, reversos y cierre por turno. |
+| Habitaciones y aseo | Estados de ocupación, aseo y mantenimiento, con bloqueo de ingreso para habitaciones sucias. El selector manual de ocupación aún puede eludir el flujo de recepción. Faltan tareas de aseo con responsable y tiempos. |
+| Inventario | Catálogo de productos y servicios, ajustes manuales de stock y descuento validado en el carrito. Faltan un historial de movimientos y trazabilidad de compras, pérdidas y devoluciones. |
+| Sitio y reservas | Catálogo público, galería y CMS de demostración. La barra de disponibilidad es visual y todavía carece de flujo de solicitud o confirmación de reserva. |
+| Datos y acceso | Estado en memoria, roles de demostración y rutas administrativas accesibles con la URL. Faltan autenticación, permisos en servidor, almacenamiento, auditoría y copias recuperables. |
+| Diseño y entrega | Navegación adaptable, diálogos con teclado, carga diferida del panel, comprobación estática y pruebas unitarias. Falta integrar estas verificaciones en CI y automatizar el recorrido de navegador. |
+
+## Próximas entregas
+
+1. **Datos y acceso por rol.** Incorporar un backend transaccional con migraciones, sesiones y permisos separados para gerencia, recepción y aseo. Comprobar que los datos de prueba sobrevivan a una recarga, que un rol carezca de acceso a operaciones ajenas y que sea posible restaurar un respaldo.
+2. **Reservas y disponibilidad.** Unificar categorías, habitaciones físicas y tarifas. Crear calendario, solicitudes web, confirmación y cancelación. Verificar que dos solicitudes simultáneas contra la última unidad produzcan una sola confirmación.
+3. **Caja y estadías.** Crear folios con cargos y cobros separados, anticipos, cobros divididos, reversos auditados, cierres por turno y exportación. Verificar que cada cierre concilie el saldo de estadías con los totales por medio de pago.
+4. **Aseo, mantenimiento e inventario.** Dar prioridad a las salidas de hoy y a las llegadas próximas. Registrar responsable, hora y cambios de estado. Mantener un historial de entradas, salidas y ajustes de inventario con motivo y operador.
+5. **Venta directa y control de calidad.** Publicar disponibilidad cuando el calendario sea confiable, ajustar la confirmación al huésped y medir las conversiones. Incorporar CI, pruebas de navegador, métricas de errores y validación de las integraciones requeridas antes de operar con clientes.
