@@ -12,6 +12,29 @@ npm run lint
 npm run build
 ```
 
+### Piloto de personal con Cloudflare Pages y Supabase
+
+1. Crea el proyecto Supabase **terranova-pruebas** en el plan Free. Mantén habilitada la Data API, deshabilita el registro público en Authentication y aplica la [migración de personal](supabase/migrations/20261209123000_team.sql). Las tablas del equipo quedan en un esquema privado. Pages invoca un procedimiento con permisos de servidor y el procedimiento autoriza cada operación por sesión y perfil.
+2. Vincula la primera cuenta después de crear su identidad con correo verificado en **Authentication → Users**. En SQL Editor, reemplaza los valores marcados por el UUID de esa cuenta, el nombre y el usuario que usará en Terranova. La operación solo se admite con el directorio vacío y no recibe la contraseña.
+
+   ```sql
+   select public.terranova_team(
+     'bootstrap_admin',
+     null,
+     jsonb_build_object(
+       'authId', 'UUID_DE_LA_IDENTIDAD',
+       'name', 'Administración Terranova',
+       'username', 'administrador'
+     )
+   );
+   ```
+
+3. En la configuración **Preview** de Cloudflare Pages, agrega `SUPABASE_URL` y `SUPABASE_PUBLISHABLE_KEY`. Guarda `SUPABASE_SECRET_KEY` en el almacén de secretos de Pages. Usa los valores del proyecto de pruebas. La aplicación de navegador se autentica por la API del mismo sitio con una cookie protegida. La API devuelve un error de configuración si faltan los valores.
+4. Compila con `npm run build` y carpeta de salida `dist`. Las funciones en `functions/api` atienden solo las rutas `/api`. Valida con tres perfiles ficticios el alta, la activación, la baja con revocación, los turnos individuales y la bitácora. La aplicación crea las identidades de personal con alias reservados y usa el nombre de usuario de Terranova; el administrador entrega la clave temporal por un canal privado.
+5. Antes de configurar producción, verifica el piloto, confirma el respaldo y ensaya una restauración separada. Las copias recuperables deben cubrir los datos de la aplicación y el vínculo con Supabase Auth. Mantén las credenciales y configuraciones de ambos entornos en sus respectivos paneles.
+
+La prueba local de la migración ejecuta PostgreSQL en memoria con un esquema mínimo simulado de Supabase Auth. Las pruebas del intermediario HTTP usan respuestas simuladas. El piloto alojado deberá validar la configuración efectiva de Auth, Data API y Pages antes de incorporar datos reales.
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 12 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.

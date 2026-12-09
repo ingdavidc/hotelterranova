@@ -1,0 +1,260 @@
+import {
+  HttpError, badRequest, checkPassword, checkRole, cleanText, normalizeUsername,
+} from '../../server/validation.js';
+
+const COOKIE_NAME = '__Host-terranova_session';
+const SESSION_AGE = 8 * 60 * 60;
+const BODY_LIMIT = 16 * 1024;
+const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+
+const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
+const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+
+function respond(status, data, headers = {}) {
+  return Response.json(data, {
+    status,
+    headers: {
+      'Cache-Control': 'no-store',
+      'X-Content-Type-Options': 'nosniff',
+      'Cross-Origin-Resource-Policy': 'same-origin',
+      ...headers,
+    },
+  });
+}
+
+function sessionCookie(token, age = SESSION_AGE) {
+  return COOKIE_NAME + '=' + token + '; Secure; HttpOnly; SameSite=Strict; Path=/; Max-Age=' + age;
+}
+
+function requestToken(request) {
+  const cookie = request.headers.get('Cookie')?.split(';').find(item => item.trim().startsWith(COOKIE_NAME + '='));
+  const value = cookie?.trim().slice(COOKIE_NAME.length + 1);
+  return TOKEN_PATTERN.test(value || '') ? value : null;
+}
+
+async function readBody(request) {
+  if (Number(request.headers.get('Content-Length') || 0) > BODY_LIMIT) {
+    throw new HttpError(413, 'La solicitud es demasiado grande.');
+  }
+  if (!request.body) return {};
+  if (!/^application\/json\b/i.test(request.headers.get('Content-Type') || '')) {
+    throw new HttpError(415, 'El contenido debe ser JSON.');
+  }
+  const reader = request.body.getReader();
+  const decoder = new TextDecoder();
+  let length = 0;
+  let text = '';
+  while (true) {
+    const { value, done } = await reader.read();
+    if (done) break;
+    length += value.byteLength;
+    if (length > BODY_LIMIT) {
+      await reader.cancel();
+      throw new HttpError(413, 'La solicitud es demasiado grande.');
+    }
+    text += decoder.decode(value, { stream: true });
+  }
+  text += decoder.decode();
+  try {
+    const body = JSON.parse(text);
+    if (body && typeof body === 'object' && !Array.isArray(body)) return body;
+  } catch {
+    throw badRequest('El JSON enviado no es válido.');
+  }
+  throw badRequest('El cuerpo debe ser un objeto JSON.');
+}
+
+export function createProvider(env, transport = fetch) {
+  const url = env.SUPABASE_URL;
+  if (!/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/i.test(url || '')
+    || !env.SUPABASE_PUBLISHABLE_KEY || !env.SUPABASE_SECRET_KEY) {
+    throw new HttpError(503, 'El entorno de personal aún requiere configuración.');
+  }
+  const root = url.replace(/\/$/, '');
+
+  async function send(path, key, method, body, accessToken) {
+    const headers = { apikey: key, Accept: 'application/json' };
+    if (body !== undefined) headers['Content-Type'] = 'application/json';
+    if (accessToken) headers.Authorization = 'Bearer ' + accessToken;
+    else if (!key.startsWith('sb_')) headers.Authorization = 'Bearer ' + key;
+    const response = await transport(root + path, {
+      method, headers, body: body === undefined ? undefined : JSON.stringify(body),
+      redirect: 'error',
+    });
+    const data = await response.json().catch(() => null);
+    return { response, data };
+  }
+
+  return {
+    async call(op, token, args = {}) {
+      const { response, data } = await send('/rest/v1/rpc/terranova_team', env.SUPABASE_SECRET_KEY, 'POST', {
+        p_op: op, p_token: token, p_data: args,
+      });
+      if (response.ok && data) return data;
+      const allowedCode = /^PT(400|401|403|404|409|429)$/.exec(data?.code || '');
+      if (allowedCode) throw new HttpError(Number(allowedCode[1]), data.message);
+      if (data?.code === '23505') throw new HttpError(409, 'Ya existe un registro con esos datos.');
+      if (data?.code === 'PGRST202') throw new HttpError(503, 'La base del equipo aún requiere aplicar la migración.');
+      throw new HttpError(503, 'No se pudo consultar la base de personal.');
+    },
+
+    async signIn(email, password) {
+      const { response, data } = await send('/auth/v1/token?grant_type=password', env.SUPABASE_PUBLISHABLE_KEY, 'POST', { email, password });
+      if (response.status === 429) throw new HttpError(429, 'Espera unos minutos antes de volver a intentarlo.');
+      if (response.status >= 500) throw new HttpError(503, 'El acceso del personal no está disponible en este momento.');
+      return response.ok ? data : null;
+    },
+
+    async createIdentity(password) {
+      const email = 'staff-' + crypto.randomUUID() + '@terranova.example.com';
+      const { response, data } = await send('/auth/v1/admin/users', env.SUPABASE_SECRET_KEY, 'POST', {
+        email, password, email_confirm: true,
+      });
+      const id = data?.id ?? data?.user?.id;
+      if (response.ok && id) return id;
+      if (response.status === 400 || response.status === 422) throw badRequest('El proveedor no aceptó la contraseña temporal.');
+      throw new HttpError(503, 'No se pudo crear la cuenta de acceso.');
+    },
+
+    async discardIdentity(id) {
+      return send('/auth/v1/admin/users/' + encodeURIComponent(id), env.SUPABASE_SECRET_KEY, 'DELETE');
+    },
+
+    async resetIdentity(id, password) {
+      const { response } = await send('/auth/v1/admin/users/' + encodeURIComponent(id), env.SUPABASE_SECRET_KEY, 'PUT', { password });
+      if (!response.ok) throw new HttpError(503, 'El acceso quedó protegido. Reintenta el restablecimiento de contraseña.');
+    },
+
+    async changeIdentity(accessToken, password) {
+      const { response } = await send('/auth/v1/user', env.SUPABASE_PUBLISHABLE_KEY, 'PUT', { password }, accessToken);
+      if (!response.ok) {
+        throw response.status === 400 || response.status === 422
+          ? badRequest('El proveedor no aceptó la contraseña nueva.')
+          : new HttpError(503, 'No se pudo cambiar la contraseña.');
+      }
+    },
+  };
+}
+
+function shiftRange(url) {
+  return { from: url.searchParams.get('from'), to: url.searchParams.get('to') };
+}
+
+function validateStaff(data, isNew = false) {
+  const result = {};
+  const expected = ['name', 'username', 'jobTitle', 'role', 'password', ...(!isNew ? ['active'] : [])];
+  if (Object.keys(data).some(key => !expected.includes(key))) throw badRequest('Los campos enviados no son válidos.');
+  if (isNew || 'name' in data) result.name = cleanText(data.name, 'El nombre', { min: 2, max: 80 });
+  if (isNew || 'username' in data) result.username = normalizeUsername(data.username);
+  if (isNew || 'jobTitle' in data) result.jobTitle = cleanText(data.jobTitle, 'El cargo', { max: 80 });
+  if (isNew || 'role' in data) result.role = checkRole(data.role);
+  if ('active' in data) {
+    if (typeof data.active !== 'boolean') throw badRequest('El estado no es válido.');
+    result.active = data.active;
+  }
+  if (isNew || 'password' in data) checkPassword(data.password, 'La contraseña temporal');
+  return result;
+}
+
+export async function handleTeamRequest(request, env, transport = fetch) {
+  try {
+    const url = new URL(request.url);
+    const method = request.method;
+    const route = url.pathname;
+    const mutates = method === 'POST' || method === 'PATCH';
+    if (mutates && request.headers.get('Origin') !== url.origin) {
+      throw new HttpError(403, 'Origen no permitido.');
+    }
+
+    const provider = createProvider(env, transport);
+    const body = mutates ? await readBody(request) : {};
+    const token = requestToken(request);
+    const hash = token ? await hashToken(token) : null;
+    const call = (op, args) => provider.call(op, hash, args);
+
+    switch (method + ' ' + route) {
+      case 'GET /api/session':
+        return respond(200, await call('session'));
+      case 'POST /api/login': {
+        const invalidLogin = new HttpError(401, 'Usuario o contraseña incorrectos.');
+        let username;
+        try { username = normalizeUsername(body.username); } catch { throw invalidLogin; }
+        if (typeof body.password !== 'string' || body.password.length === 0 || body.password.length > 128) {
+          throw invalidLogin;
+        }
+        const account = await call('login_lookup', { username });
+        const identity = await provider.signIn(account.authEmail || 'sin-cuenta@terranova.example.com', body.password);
+        if (!account.authId || identity?.user?.id !== account.authId) throw invalidLogin;
+        const newToken = hex(crypto.getRandomValues(new Uint8Array(32)));
+        const session = await provider.call('session_start', await hashToken(newToken), { authId: account.authId });
+        return respond(200, session, { 'Set-Cookie': sessionCookie(newToken) });
+      }
+      case 'POST /api/logout':
+        return respond(200, await call('logout'), { 'Set-Cookie': sessionCookie('', 0) });
+      case 'POST /api/password': {
+        const account = await call('password_context');
+        checkPassword(body.newPassword, 'La nueva contraseña');
+        if (typeof body.currentPassword !== 'string' || body.currentPassword.length > 128) {
+          throw badRequest('La contraseña actual no es correcta.');
+        }
+        if (body.currentPassword === body.newPassword) throw badRequest('La nueva contraseña debe ser distinta de la actual.');
+        const identity = await provider.signIn(account.authEmail, body.currentPassword);
+        if (identity?.user?.id !== account.authId || !identity.access_token) {
+          throw badRequest('La contraseña actual no es correcta.');
+        }
+        await provider.changeIdentity(identity.access_token, body.newPassword);
+        return respond(200, await call('password_complete'));
+      }
+      case 'GET /api/staff':
+        return respond(200, await call('staff_list'));
+      case 'POST /api/staff': {
+        const { user } = await call('session');
+        if (!user) throw new HttpError(401, 'Inicia sesión para continuar.');
+        if (user.role !== 'admin' || user.mustChangePassword) throw new HttpError(403, 'No tienes permiso para esta operación.');
+        const data = validateStaff(body, true);
+        const authId = await provider.createIdentity(body.password);
+        try {
+          return respond(201, await call('staff_create', { ...data, authId }));
+        } catch (error) {
+          // Solo compensar un rechazo confirmado. Ante un fallo de red no se conoce el estado de la escritura.
+          if ([400, 401, 403, 404, 409].includes(error.status)) {
+            await provider.discardIdentity(authId).catch(() => {});
+          }
+          throw error;
+        }
+      }
+      case 'GET /api/shifts':
+        return respond(200, await call('shifts_list', shiftRange(url)));
+      case 'GET /api/me/shifts':
+        return respond(200, await call('my_shifts_list', shiftRange(url)));
+      case 'POST /api/shifts':
+        return respond(201, await call('shift_create', body));
+      case 'GET /api/audit':
+        return respond(200, await call('audit_list'));
+      default: {
+        const staffId = method === 'PATCH' && /^\/api\/staff\/(\d{1,12})$/.exec(route)?.[1];
+        if (staffId) {
+          const data = validateStaff(body);
+          const id = Number(staffId);
+          let result;
+          if (Object.keys(data).length) result = await call('staff_update', { ...data, id });
+          if (body.password) {
+            const account = await call('staff_reset_begin', { id });
+            await provider.resetIdentity(account.authId, body.password);
+            return respond(200, { staffMember: account.staffMember });
+          }
+          if (!result) throw badRequest('Indica qué dato deseas actualizar.');
+          return respond(200, result);
+        }
+        const shiftId = method === 'PATCH' && /^\/api\/shifts\/(\d{1,12})$/.exec(route)?.[1];
+        if (shiftId) return respond(200, await call('shift_update', { ...body, id: Number(shiftId) }));
+        throw new HttpError(404, 'Recurso no encontrado.');
+      }
+    }
+  } catch (error) {
+    const known = error instanceof HttpError;
+    return respond(known ? error.status : 503, {
+      error: known ? error.message : 'El servicio de personal no está disponible.',
+    });
+  }
+}

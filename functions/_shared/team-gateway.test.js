@@ -1,0 +1,119 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleTeamRequest } from './team-gateway.js';
+
+const ORIGIN = 'https://terranova-test.pages.dev';
+const ENV = {
+  SUPABASE_URL: 'https://project-example.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
+  SUPABASE_SECRET_KEY: 'sb_secret_fixture',
+};
+
+const SESSION = 'fe'.repeat(32);
+const AUTH_ID = '00000000-0000-4000-8000-000000000001';
+
+function prepareRequest(route, { method = 'GET', body, session, origin = ORIGIN } = {}) {
+  const headers = new Headers({ Origin: origin });
+  if (session) headers.set('Cookie', '__Host-terranova_session=' + session);
+  if (body) headers.set('Content-Type', 'application/json');
+  return new Request(ORIGIN + route, { method, headers, body: body && JSON.stringify(body) });
+}
+
+function transport(responder) {
+  const calls = [];
+  return {
+    calls,
+    send: async (address, options) => {
+      const url = new URL(address);
+      const body = options.body ? JSON.parse(options.body) : null;
+      const step = { path: url.pathname, query: url.searchParams, method: options.method, headers: options.headers, body };
+      calls.push(step);
+      return responder(step);
+    },
+  };
+}
+
+const rpcResult = data => Response.json(data);
+
+test('sin configuración la API devuelve un error y el panel no cae en modo demostración', async () => {
+  const request = prepareRequest('/api/session');
+  const response = await handleTeamRequest(request, {});
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get('Cache-Control'), 'no-store');
+  assert.match((await response.json()).error, /requiere configuración/);
+});
+
+test('login valida la identidad en Auth y emite una cookie opaca del mismo sitio', async () => {
+  const fake = transport(step => {
+    if (step.body?.p_op === 'login_lookup') return rpcResult({ authEmail: 'demo@example.com', authId: AUTH_ID });
+    if (step.path === '/auth/v1/token') return rpcResult({ user: { id: AUTH_ID }, access_token: 'fixture-private-token' });
+    if (step.body?.p_op === 'session_start') return rpcResult({ user: { name: 'Ejemplo Aseo', role: 'housekeeping' } });
+    assert.fail('Solicitud inesperada: ' + step.path);
+  });
+  const response = await handleTeamRequest(prepareRequest('/api/login', {
+    method: 'POST', body: { username: 'Aseo.Demo', password: 'solo-dato-ficticio' },
+  }), ENV, fake.send);
+  assert.equal(response.status, 200);
+  const cookie = response.headers.get('Set-Cookie');
+  assert.match(cookie, /^__Host-terranova_session=[a-f0-9]{64}; Secure; HttpOnly; SameSite=Strict; Path=\//);
+  assert.doesNotMatch(JSON.stringify(await response.json()), /fixture-private-token/);
+  const raw = cookie.split('=')[1].split(';')[0];
+  const hash = fake.calls[2].body.p_token;
+  assert.match(hash, /^[a-f0-9]{64}$/);
+  assert.notEqual(raw, hash);
+  assert.equal(fake.calls[0].body.p_data.username, 'aseo.demo');
+  assert.equal(fake.calls[0].headers.apikey, ENV.SUPABASE_SECRET_KEY);
+  assert.equal(fake.calls[1].headers.apikey, ENV.SUPABASE_PUBLISHABLE_KEY);
+  assert.equal(fake.calls[2].headers.Authorization, undefined);
+});
+
+test('el cambio de contraseña exige el token de Auth del titular y conserva el contrato de sesión', async () => {
+  const fake = transport(step => {
+    if (step.body?.p_op === 'password_context') return rpcResult({ authEmail: 'demo@example.com', authId: AUTH_ID });
+    if (step.path === '/auth/v1/token') return rpcResult({ user: { id: AUTH_ID }, access_token: 'fixture-user-token' });
+    if (step.path === '/auth/v1/user') {
+      assert.equal(step.headers.Authorization, 'Bearer fixture-user-token');
+      return rpcResult({ id: AUTH_ID });
+    }
+    if (step.body?.p_op === 'password_complete') return rpcResult({ user: { mustChangePassword: false } });
+    assert.fail('Solicitud inesperada: ' + step.path);
+  });
+  const response = await handleTeamRequest(prepareRequest('/api/password', {
+    method: 'POST', session: SESSION, body: { currentPassword: 'temporal-ficticia', newPassword: 'definitiva-ficticia' },
+  }), ENV, fake.send);
+  assert.equal(response.status, 200);
+  assert.deepEqual(await response.json(), { user: { mustChangePassword: false } });
+  assert.equal(fake.calls[0].body.p_token, fake.calls[3].body.p_token);
+});
+
+test('un perfil de Aseo no puede crear una identidad de personal', async () => {
+  const fake = transport(step => {
+    assert.equal(step.body.p_op, 'session');
+    return rpcResult({ user: { role: 'housekeeping' } });
+  });
+  const response = await handleTeamRequest(prepareRequest('/api/staff', {
+    method: 'POST', session: SESSION, body: { name: 'Ejemplo' },
+  }), ENV, fake.send);
+  assert.equal(response.status, 403);
+  assert.equal(fake.calls.length, 1);
+});
+
+test('el permiso de turnos individuales deriva del token y no de un empleado enviado por el navegador', async () => {
+  const fake = transport(step => {
+    assert.equal(step.body.p_op, 'my_shifts_list');
+    assert.deepEqual(step.body.p_data, { from: '2026-12-09', to: '2026-12-15' });
+    assert.notEqual(step.body.p_token, SESSION);
+    return rpcResult({ shifts: [] });
+  });
+  const response = await handleTeamRequest(prepareRequest('/api/me/shifts?from=2026-12-09&to=2026-12-15&employeeId=81', {
+    session: SESSION,
+  }), ENV, fake.send);
+  assert.equal(response.status, 200);
+});
+
+test('una solicitud originada fuera del panel se rechaza antes de consultar al proveedor', async () => {
+  const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
+  const response = await handleTeamRequest(prepareRequest('/api/logout', { method: 'POST', origin: 'https://otro.example' }), ENV, fake.send);
+  assert.equal(response.status, 403);
+  assert.equal(fake.calls.length, 0);
+});

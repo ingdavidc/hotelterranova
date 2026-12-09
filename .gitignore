@@ -11,6 +11,11 @@ node_modules
 dist
 dist-ssr
 /data/
+.env
+.env.*
+!.env.example
+.dev.vars
+.dev.vars.*
 *.local
 
 # Editor directories and files

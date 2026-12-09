@@ -19,7 +19,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['server/**/*.js'],
+    files: ['server/**/*.js', 'functions/**/*.test.js', 'supabase/**/*.test.js'],
     languageOptions: { globals: globals.node },
   },
 ])
