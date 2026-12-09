@@ -1,16 +1,44 @@
-import { useState } from 'react';
-import { Link, NavLink, Outlet, useNavigate } from 'react-router-dom';
-import { LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag } from 'lucide-react';
+import { Fragment, useState } from 'react';
+import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
+import {
+  LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag,
+  LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList,
+} from 'lucide-react';
+import {
+  PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, navigationFor, resolveProfile, saveProfile,
+} from './roles.js';
 import './admin.css';
 
+const ICONS = {
+  dashboard: LayoutDashboard, rooms: BedDouble, inventory: ShoppingBag, website: Globe,
+  arrivals: LogIn, departures: Users, availability: CalendarCheck, cash: Wallet,
+  housekeeping: SprayCan, housekeepingRooms: ClipboardList,
+};
+
+function profileStorage() {
+  try {
+    return window.sessionStorage;
+  } catch {
+    return undefined;
+  }
+}
+
 export default function AdminLayout() {
-  const navigate = useNavigate();
-  // Simulador de Roles
-  const [role, setRole] = useState('Gerente'); // Roles: 'Recepción', 'Gerente'
+  const { pathname } = useLocation();
+  // Perfil de demostración: preferencia local por pestaña, no es inicio de sesión.
+  const [profile, setProfile] = useState(() => loadProfile(profileStorage()));
+
+  const changeProfile = (value) => {
+    const next = resolveProfile(value);
+    setProfile(next);
+    saveProfile(profileStorage(), next);
+  };
+
+  // Protección de URLs directas, recarga y atrás: fuera del perfil → inicio del perfil.
+  const allowed = canAccess(profile, pathname);
 
   return (
     <div className="admin-container">
-      {/* SIDEBAR */}
       <aside className="admin-sidebar">
         <div className="admin-brand">
           <Hotel size={24} className="admin-brand-icon" aria-hidden="true" />
@@ -20,30 +48,20 @@ export default function AdminLayout() {
         </div>
 
         <nav className="admin-nav" aria-label="Gestión hotelera">
-          <NavLink to="/admin" end className={({isActive}) => `admin-nav-link ${isActive ? 'active' : ''}`}>
-            <LayoutDashboard size={20} />
-            <span>Tablero</span>
-          </NavLink>
-          <NavLink to="/admin/reception" className={({isActive}) => `admin-nav-link ${isActive ? 'active' : ''}`}>
-            <Users size={20} />
-            <span>Recepción</span>
-          </NavLink>
-          <NavLink to="/admin/rooms" className={({isActive}) => `admin-nav-link ${isActive ? 'active' : ''}`}>
-            <BedDouble size={20} />
-            <span>Habitaciones y aseo</span>
-          </NavLink>
-          <NavLink to="/admin/inventory" className={({isActive}) => `admin-nav-link ${isActive ? 'active' : ''}`}>
-            <ShoppingBag size={20} />
-            <span>Inventario</span>
-          </NavLink>
-          
-          {/* Módulo Exclusivo para Gerente */}
-          {role === 'Gerente' && (
-            <NavLink to="/admin/website" className={({isActive}) => `admin-nav-link ${isActive ? 'active' : ''}`}>
-              <Globe size={20} />
-              <span>Gestor web</span>
-            </NavLink>
-          )}
+          {navigationFor(profile).map((section) => (
+            <Fragment key={section.title ?? 'main'}>
+              {section.title && <p className="admin-nav-title">{section.title}</p>}
+              {section.items.map((item) => {
+                const Icon = ICONS[item.id];
+                return (
+                  <NavLink key={item.id} to={item.path} end className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
+                    <Icon size={20} aria-hidden="true" />
+                    <span>{item.label}</span>
+                  </NavLink>
+                );
+              })}
+            </Fragment>
+          ))}
         </nav>
 
         <div className="admin-sidebar-footer">
@@ -54,32 +72,29 @@ export default function AdminLayout() {
         </div>
       </aside>
 
-      {/* MAIN CONTENT */}
       <main className="admin-main">
         <header className="admin-header">
           <h1 className="admin-page-title">Sistema de Gestión</h1>
           <div className="admin-user-info">
-            {/* Simulador de Cambio de Rol */}
             <div className="role-selector">
-              <label htmlFor="admin-role">Rol de demostración</label>
+              <label htmlFor="admin-role">Perfil de demostración</label>
               <select
                 id="admin-role"
-                value={role} 
-                onChange={(e) => {
-                  setRole(e.target.value);
-                  if(e.target.value !== 'Gerente') navigate('/admin'); // Redirect si pierde permiso
-                }}
+                value={profile}
+                onChange={(e) => changeProfile(e.target.value)}
                 className="admin-select"
+                aria-describedby="admin-role-note"
               >
-                <option value="Recepción">Recepción</option>
-                <option value="Gerente">Gerente</option>
+                {PROFILE_IDS.map((id) => <option key={id} value={id}>{PROFILES[id].label}</option>)}
               </select>
+              <span id="admin-role-note" className="text-sm text-gray">
+                Selección de perfil para la demostración local.
+              </span>
             </div>
-
           </div>
         </header>
         <div className="admin-content">
-          <Outlet />
+          {allowed ? <Outlet context={{ profile }} /> : <Navigate to={homePath(profile)} replace />}
         </div>
       </main>
     </div>

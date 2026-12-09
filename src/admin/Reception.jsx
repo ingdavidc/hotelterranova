@@ -1,11 +1,14 @@
 import { useState, useRef } from 'react';
+import { Link } from 'react-router-dom';
 import { useAdmin } from './AdminContext.js';
 import { Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X } from 'lucide-react';
 import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
+import { MODULES } from './roles.js';
 
-export default function Reception() {
+// view: 'arrivals' (formulario de ingreso) o 'departures' (estadías, consumos, comprobante y salida).
+export default function Reception({ view = 'arrivals' }) {
   const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = useAdmin();
   
   // Estados para Check-In (Hospedaje y Cobro)
@@ -446,10 +449,11 @@ export default function Reception() {
 
       {/* INTERFAZ NORMAL */}
       <div role="status" className="text-green no-print">{notice}</div>
-      <div className="grid-2-cols no-print">
-        <div className="admin-panel">
+      <div className="no-print">
+        {view === 'arrivals' && <div className="admin-panel">
           <div className="admin-panel-header">
-            <h2>Realizar Check-In</h2>
+            <h2>Llegadas</h2>
+            <Link className="admin-text-link text-sm" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
           </div>
           <form className="admin-form" onSubmit={handleCheckIn}>
             <div className="form-group">
@@ -673,11 +677,12 @@ export default function Reception() {
             {checkinError && <p role="alert" className="text-sm mt-2 text-red">{checkinError}</p>}
             <button type="submit" className="admin-btn admin-btn-primary" style={{marginTop: '15px'}}>Registrar Ingreso (Check-In)</button>
           </form>
-        </div>
+        </div>}
 
-        <div className="admin-panel">
+        {view === 'departures' && <div className="admin-panel">
           <div className="admin-panel-header">
-            <h2>Salidas Pendientes (Check-Out)</h2>
+            <h2>Estadías y salidas</h2>
+            <Link className="admin-text-link text-sm" to={MODULES.arrivals.path}>Nueva llegada</Link>
           </div>
           <div className="checkout-list">
             {occupiedRooms.length === 0 ? (
@@ -745,7 +750,7 @@ export default function Reception() {
               ))
             )}
           </div>
-        </div>
+        </div>}
       </div>
     </div>
   );
