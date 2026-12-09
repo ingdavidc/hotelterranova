@@ -5,8 +5,10 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "start": "node server/start.js",
+    "staff:bootstrap": "node server/bootstrap-admin.js",
     "build": "vite build",
-    "test": "node --test src/admin/*.test.js",
+    "test": "node --test src/admin/*.test.js server/*.test.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },

@@ -1,6 +1,6 @@
 # Hotel Terranova
 
-Aplicación React y Vite con el sitio público del hotel y un panel de demostración para recepción, habitaciones y aseo, inventario y gestión de contenidos. Los datos operativos viven en la memoria del navegador y se reinician al recargar. Utiliza datos ficticios.
+Hotel Terranova combina un sitio público, una demostración de la operación hotelera y un módulo de personal con servidor propio. Las cuentas, los turnos y la actividad del equipo se guardan en SQLite. Recepción, caja de huéspedes, habitaciones, inventario y el gestor web aún usan datos de demostración en memoria.
 
 ## Ejecutar y verificar
 
@@ -12,6 +12,21 @@ npm run lint
 npm run build
 ```
 
+### Abrir el panel de personal
+
+Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 12 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.
+
+```powershell
+Read-Host 'Contraseña inicial' -MaskInput | npm run staff:bootstrap -- administrador "Administración Terranova"
+npm start
+```
+
+Abre `http://127.0.0.1:4173/admin`. En el menú **Equipo** encontrarás **Personal**, **Turnos del equipo** y **Actividad del equipo**. El primer inicio de cada persona creada desde **Personal** exige cambiar su contraseña temporal. Administración puede desactivar o reactivar la cuenta y restablecer la contraseña temporal. Un cambio de perfil, desactivación o restablecimiento revoca sesiones existentes. Recepción y Aseo pueden consultar **Mis turnos** y actualizar su contraseña en **Mi cuenta**.
+
+Por defecto, la base se guarda en `%LOCALAPPDATA%\Terranova\terranova.sqlite` en Windows y en `$XDG_DATA_HOME/Terranova/terranova.sqlite` o `~/.local/share/Terranova/terranova.sqlite` en otros sistemas. `TERRANOVA_DB_PATH` permite especificar una base distinta para pruebas. Para respaldar localmente, detén el servidor y copia la base a una ubicación protegida. El alojamiento estático usa la demostración y requiere un servicio de aplicación y almacenamiento persistente para ofrecer el módulo por internet.
+
+### Probar la operación de demostración
+
 Abre `/admin` y elige un perfil de demostración. En **Estadías y salidas**, usa una habitación ocupada de la demo y registra en el mismo carrito un producto pagado y otro pendiente. Comprueba que ambos aparezcan en la liquidación y que se descuente el stock de los dos. **Caja del día** muestra el primer importe como cobrado. La liquidación muestra el segundo como saldo. Si una línea excede las existencias o cambia su precio, el lote se rechaza y el carrito queda disponible para corregirlo.
 
 La demo cobra todo el hospedaje al ingreso. La salida liquida únicamente los consumos pendientes, guarda el método y la referencia cuando aplica y deja la habitación pendiente de aseo. El tablero calcula los ingresos por día en la zona horaria de Bogotá.
@@ -20,13 +35,13 @@ La demo cobra todo el hospedaje al ingreso. La salida liquida únicamente los co
 
 | Perfil | Funciones en el hotel | Módulos del panel |
 | --- | --- | --- |
-| Administración | Supervisar ocupación e ingresos, configurar habitaciones, controlar inventario y gestionar el sitio web. | Tablero, Habitaciones, Inventario, Gestor web y acceso a todos los módulos operativos. |
-| Recepción | Registrar ingresos, verificar habitaciones listas, atender al huésped durante la estadía, registrar consumos, emitir comprobantes y liquidar salidas. | Llegadas, Estadías y salidas, Disponibilidad de solo lectura y Caja del día. |
-| Personal de aseo | Priorizar habitaciones sucias, coordinar el acceso a las ocupadas con recepción y actualizar el estado de limpieza. | Aseo pendiente y Estado de habitaciones. Ambas vistas muestran número, categoría, ocupación y limpieza. |
+| Administración | Gestionar cuentas, cambios de perfil, turnos y actividad del equipo. Supervisar ocupación e ingresos, configurar habitaciones y controlar inventario. | Personal, Turnos del equipo, Actividad del equipo, Tablero, Habitaciones, Inventario y Gestor web. |
+| Recepción | Registrar ingresos, verificar habitaciones listas, atender la estadía, registrar consumos, emitir comprobantes y liquidar salidas. | Llegadas, Estadías y salidas, Disponibilidad de solo lectura, Caja del día, Mis turnos y Mi cuenta. |
+| Personal de aseo | Priorizar habitaciones sucias, coordinar el acceso a las ocupadas con recepción y actualizar la limpieza. | Aseo pendiente, Estado de habitaciones, Mis turnos y Mi cuenta. |
 
 Para comprobar el cambio de turno, registra una salida con Recepción. En **Personal de aseo**, la habitación libre aparece en **Aseo pendiente**. Márcala limpia y vuelve a **Recepción → Disponibilidad**. La habitación mostrará **Lista para ingreso** y podrá seleccionarse en **Llegadas**.
 
-La preferencia de perfil se conserva en la pestaña. Los enlaces y las rutas del panel se ajustan al perfil seleccionado. Las cuentas de usuario y los permisos en servidor forman parte de la siguiente fase.
+En la demostración estática la preferencia de perfil se conserva en la pestaña. En el servidor, el menú usa el perfil de la cuenta autenticada. La API limita el directorio, la programación y la bitácora a Administración. Cada empleado recibe únicamente sus turnos.
 
 ## Auditoría funcional
 
@@ -37,13 +52,17 @@ La preferencia de perfil se conserva en la pestaña. Los enlaces y las rutas del
 | Habitaciones y aseo | Estados de ocupación, aseo y mantenimiento, con bloqueo de ingreso para habitaciones sucias. El selector manual de ocupación aún puede eludir el flujo de recepción. Faltan tareas de aseo con responsable y tiempos. |
 | Inventario | Catálogo de productos y servicios, ajustes manuales de stock y descuento validado en el carrito. Faltan un historial de movimientos y trazabilidad de compras, pérdidas y devoluciones. |
 | Sitio y reservas | Catálogo público, galería y CMS de demostración. La barra de disponibilidad es visual y todavía carece de flujo de solicitud o confirmación de reserva. |
-| Datos y acceso | Estado en memoria y tres perfiles de demostración con módulos y rutas asignados. Faltan autenticación, permisos en servidor, almacenamiento, auditoría y copias recuperables. |
+| Datos y acceso | Cuentas individuales, perfiles autorizados en el servidor para personal, almacenamiento persistente de personal y turnos, y bitácora del equipo. La operación hotelera sigue en memoria. |
 | Diseño y entrega | Navegación adaptable, diálogos con teclado, carga diferida del panel, comprobación estática y pruebas unitarias. Falta integrar estas verificaciones en CI y automatizar el recorrido de navegador. |
 
-## Próximas entregas
+## Plan funcional del PMS
 
-1. **Datos y acceso por rol.** Incorporar un backend transaccional con migraciones, sesiones y permisos separados para Administración, Recepción y Personal de aseo. Comprobar que los datos de prueba sobrevivan a una recarga, que cada perfil solo opere dentro de sus funciones y que sea posible restaurar un respaldo.
-2. **Reservas y disponibilidad.** Unificar categorías, habitaciones físicas y tarifas. Crear calendario, solicitudes web, confirmación y cancelación. Verificar que dos solicitudes simultáneas contra la última unidad produzcan una sola confirmación.
-3. **Caja y estadías.** Crear folios con cargos y cobros separados, anticipos, cobros divididos, reversos auditados, cierres por turno y exportación. Verificar que cada cierre concilie el saldo de estadías con los totales por medio de pago.
-4. **Aseo, mantenimiento e inventario.** Dar prioridad a las salidas de hoy y a las llegadas próximas. Registrar responsable, hora y cambios de estado. Mantener un historial de entradas, salidas y ajustes de inventario con motivo y operador.
-5. **Venta directa y control de calidad.** Publicar disponibilidad cuando el calendario sea confiable, ajustar la confirmación al huésped y medir las conversiones. Incorporar CI, pruebas de navegador, métricas de errores y validación de las integraciones requeridas antes de operar con clientes.
+La investigación prioriza cuentas individuales, bitácora, planificación de cobertura y asignación de tareas por habitación. La entrega de personal cubre altas, perfiles, bajas reversibles, turnos nocturnos, conflictos de horario y consulta individual. [Cloudbeds sobre gestión de usuarios](https://myfrontdesk.cloudbeds.com/hc/en-us/articles/221793248-Add-edit-or-disable-users-and-user-s-activity-log) · [Cornell sobre planificación de personal hotelero](https://ecommons.cornell.edu/bitstream/handle/1813/71191/Thompson_2004_Workforce_scheduling.pdf?sequence=1#page=4)
+
+| Orden | Área | Entrega y comprobación |
+| --- | --- | --- |
+| 1 | Reservas y disponibilidad | Calendario compartido, categorías y tarifas, estados de reserva, cancelación y asignación. Dos confirmaciones simultáneas para la última unidad deben producir una sola reserva. |
+| 2 | Estadías, folios y caja | Conservar historial por huésped y habitación, registrar anticipos y consumos, liquidar saldos, revertir con motivo y conciliar cierres por turno y medio de pago. [Cierre diario de Cloudbeds](https://myfrontdesk.cloudbeds.com/hc/en-us/articles/31030047512347-Night-Audit-in-Cloudbeds-PMS-Overview-and-Key-Features) |
+| 3 | Aseo y mantenimiento | Asignar habitaciones a empleados en turno, registrar inicio, fin e inspección, reportar incidencias y bloquear habitaciones fuera de servicio. Preparar la cola con salidas próximas y carga de trabajo. [Tareas de habitaciones en Oracle OPERA Cloud](https://docs.oracle.com/en/industries/hospitality/opera-cloud/26.2/ocsuh/t_tasksheets_managing_task_sheets.htm) |
+| 4 | Inventario y dirección | Registrar compras, consumos y ajustes con responsable, avisar por mínimos y medir ocupación, ingresos y disponibilidad con datos conciliados. |
+| 5 | Publicación e integraciones | Conectar reservas directas y canales a la disponibilidad central, verificar las integraciones de registro y facturación que correspondan y aplicar permisos por operación. Probar restauración de respaldos y el recorrido completo con datos ficticios antes de incorporar datos reales. |

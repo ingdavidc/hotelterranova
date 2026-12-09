@@ -62,6 +62,18 @@ test('navegación: administración separa operación propia', () => {
   assert.equal(navigationFor('reception')[0].items.length, 4);
 });
 
+test('personal, turnos globales y actividad solo están disponibles para Administración con sesión', () => {
+  for (const path of ['/admin/staff', '/admin/shifts', '/admin/team-activity']) {
+    assert.equal(canAccess('admin', path), false);
+    assert.equal(canAccess('admin', path, { managed: true }), true);
+    for (const role of ['reception', 'housekeeping']) assert.equal(canAccess(role, path, { managed: true }), false);
+  }
+  for (const role of PROFILE_IDS) {
+    assert.equal(canAccess(role, '/admin/my-shifts', { managed: true }), true);
+    assert.equal(canAccess(role, '/admin/account', { managed: true }), true);
+  }
+});
+
 test('preferencia de perfil en almacenamiento tolera valores inválidos y fallos', () => {
   const store = new Map();
   const storage = { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) };

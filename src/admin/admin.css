@@ -575,3 +575,73 @@ input:checked + .slider:before { transform: translateX(20px); }
 .text-gray { color: #526275; }
 .font-bold { font-weight: bold; }
 .rounded { border-radius: 4px; }
+
+.admin-auth {
+  --admin-accent: #a64213;
+  min-height: 100dvh;
+  display: grid;
+  place-items: center;
+  padding: 24px 12px;
+  background: #f5f6fa;
+}
+
+.admin-auth-panel {
+  width: min(100%, 430px);
+  margin: 0;
+  padding: clamp(20px, 5vw, 36px);
+}
+
+.admin-auth-brand { display: inline-flex; gap: 8px; align-items: center; color: #166534; font-weight: 700; }
+.admin-auth-panel h1 { margin: 12px 0 20px; font-size: 1.65rem; }
+.staff-account { max-width: 440px; }
+
+.staff-action, .staff-session-info, .staff-controls, .staff-card-header {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+.staff-heading { align-items: center; }
+.staff-heading .admin-btn { width: auto; }
+.staff-session-info, .staff-controls { flex-wrap: wrap; }
+.staff-session-info { gap: 12px; overflow-wrap: anywhere; }
+
+.staff-secondary {
+  color: #273744;
+  background: #f1f4f7;
+}
+
+.staff-secondary:hover { background: #e4ebf0; }
+
+.staff-filters {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 190px), 1fr));
+  gap: 4px 12px;
+}
+
+.staff-filters label svg { vertical-align: -2px; }
+.staff-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 235px), 1fr));
+  gap: 12px;
+  list-style: none;
+  margin-top: 12px;
+}
+
+.staff-card {
+  min-width: 0;
+  padding: 15px;
+  border: 1px solid #d9e1e3;
+  border-radius: 8px;
+  background: #fff;
+  overflow-wrap: anywhere;
+}
+
+.staff-card-header { flex-wrap: wrap; margin-bottom: 5px; }
+.staff-card-header h3 { font-size: 1.03rem; }
+.staff-card-header svg { flex: 0 0 auto; color: #166534; }
+.staff-status { margin-left: auto; padding: 3px 8px; border-radius: 4px; background: #eceff1; color: #36434d; font-size: 0.8rem; }
+.staff-status.is-active { background: #e9f5ef; color: #155733; }
+.staff-card-times { margin: 6px 0; }
+.staff-card-times > div { display: flex; flex-wrap: wrap; gap: 3px 8px; }
+.staff-card-times dt { min-width: 3rem; font-weight: 600; }

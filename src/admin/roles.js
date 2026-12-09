@@ -7,6 +7,11 @@ export const MODULES = {
   rooms: { path: '/admin/rooms', label: 'Habitaciones', group: 'admin' },
   inventory: { path: '/admin/inventory', label: 'Inventario', group: 'admin' },
   website: { path: '/admin/website', label: 'Gestor web', group: 'admin' },
+  staff: { path: '/admin/staff', label: 'Personal', group: 'team', managed: true },
+  shifts: { path: '/admin/shifts', label: 'Turnos del equipo', group: 'team', managed: true },
+  audit: { path: '/admin/team-activity', label: 'Actividad del equipo', group: 'team', managed: true },
+  myShifts: { path: '/admin/my-shifts', label: 'Mis turnos', group: 'team', managed: true },
+  account: { path: '/admin/account', label: 'Mi cuenta', group: 'team', managed: true },
   arrivals: { path: '/admin/reception', label: 'Llegadas', group: 'operation' },
   departures: { path: '/admin/departures', label: 'Estadías y salidas', group: 'operation' },
   availability: { path: '/admin/availability', label: 'Disponibilidad', group: 'operation' },
@@ -25,13 +30,13 @@ export const PROFILES = {
   reception: {
     label: 'Recepción',
     home: 'arrivals',
-    modules: ['arrivals', 'departures', 'availability', 'cash'],
+    modules: ['arrivals', 'departures', 'availability', 'cash', 'myShifts', 'account'],
     editHousekeeping: false,
   },
   housekeeping: {
     label: 'Personal de aseo',
     home: 'housekeeping',
-    modules: ['housekeeping', 'housekeepingRooms'],
+    modules: ['housekeeping', 'housekeepingRooms', 'myShifts', 'account'],
     editHousekeeping: true,
   },
 };
@@ -59,20 +64,21 @@ export function moduleForPath(pathname) {
 }
 
 /** ¿Puede el perfil abrir esta ruta? Rutas desconocidas se rechazan. */
-export function canAccess(profile, pathname) {
+export function canAccess(profile, pathname, { managed = false } = {}) {
   const id = moduleForPath(pathname);
-  return id !== null && isProfile(profile) && PROFILES[profile].modules.includes(id);
+  return id !== null && isProfile(profile) && PROFILES[profile].modules.includes(id) && (!MODULES[id].managed || managed);
 }
 
 export const canEditHousekeeping = profile => isProfile(profile) && PROFILES[profile].editHousekeeping;
 
 /** Secciones de navegación del perfil. Administración separa su operación propia del resto. */
-export function navigationFor(profile) {
+export function navigationFor(profile, { managed = false } = {}) {
   const { modules } = PROFILES[resolveProfile(profile)];
-  const items = modules.map((id) => ({ id, ...MODULES[id] }));
+  const items = modules.filter(id => !MODULES[id].managed || managed).map(id => ({ id, ...MODULES[id] }));
   if (resolveProfile(profile) !== 'admin') return [{ title: null, items }];
   return [
     { title: 'Administración', items: items.filter((m) => m.group === 'admin') },
+    ...(managed ? [{ title: 'Equipo', items: items.filter(m => m.group === 'team') }] : []),
     { title: 'Operación', items: items.filter((m) => m.group === 'operation') },
   ];
 }

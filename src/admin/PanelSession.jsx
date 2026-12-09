@@ -1,0 +1,152 @@
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { Hotel } from 'lucide-react';
+import { sessionEvent, staffRequest } from './staffApi.js';
+import './admin.css';
+
+export function AccountForm({ changing, temporary = false, onComplete, onSignOut }) {
+  const [username, setUsername] = useState('');
+  const [password, setPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmation, setConfirmation] = useState('');
+  const [status, setStatus] = useState({ waiting: false, error: '' });
+
+  async function submit(event) {
+    event.preventDefault();
+    if (changing && newPassword !== confirmation) {
+      setStatus({ waiting: false, error: 'Las contraseñas nuevas deben coincidir.' });
+      return;
+    }
+    setStatus({ waiting: true, error: '' });
+    try {
+      const { user } = changing
+        ? await staffRequest('/password', { method: 'POST', body: { currentPassword: password, newPassword } })
+        : await staffRequest('/login', { method: 'POST', body: { username, password } });
+      setPassword('');
+      setNewPassword('');
+      setConfirmation('');
+      setStatus({ waiting: false, error: '' });
+      onComplete(user);
+    } catch (error) {
+      setStatus({ waiting: false, error: error.message });
+    }
+  }
+
+  return (
+    <form onSubmit={submit} aria-label={changing ? 'Cambiar contraseña' : 'Acceso del personal'}>
+      {temporary && (
+        <p className="text-gray mb-3">Crea tu contraseña personal para activar la cuenta.</p>
+      )}
+      {!changing && (
+        <div className="form-group">
+          <label htmlFor="staff-login-user">Usuario</label>
+          <input id="staff-login-user" className="admin-input" autoComplete="username"
+            value={username} onChange={event => setUsername(event.target.value)} required />
+        </div>
+      )}
+      <div className="form-group">
+        <label htmlFor="staff-login-password">{temporary ? 'Contraseña temporal' : changing ? 'Contraseña actual' : 'Contraseña'}</label>
+        <input id="staff-login-password" className="admin-input" type="password" autoComplete="current-password"
+          value={password} onChange={event => setPassword(event.target.value)} required />
+      </div>
+      {changing && (
+        <>
+          <div className="form-group">
+            <label htmlFor="staff-new-password">Contraseña nueva</label>
+            <input id="staff-new-password" className="admin-input" type="password" autoComplete="new-password"
+              value={newPassword} onChange={event => setNewPassword(event.target.value)} minLength={12} maxLength={128} required />
+          </div>
+          <div className="form-group">
+            <label htmlFor="staff-confirm-password">Confirma la contraseña nueva</label>
+            <input id="staff-confirm-password" className="admin-input" type="password" autoComplete="new-password"
+              value={confirmation} onChange={event => setConfirmation(event.target.value)} minLength={12} maxLength={128} required />
+          </div>
+        </>
+      )}
+      {status.error && <p className="text-red mb-3" role="alert">{status.error}</p>}
+      <button className="admin-btn admin-btn-primary" disabled={status.waiting}>
+        {status.waiting ? 'Guardando…' : temporary ? 'Activar mi cuenta' : changing ? 'Cambiar contraseña' : 'Ingresar'}
+      </button>
+      {onSignOut && <button className="admin-btn mt-2" type="button" onClick={onSignOut}>Cerrar sesión</button>}
+    </form>
+  );
+}
+
+export default function PanelSession({ children }) {
+  const [session, setSession] = useState({ mode: 'loading' });
+  const [retry, setRetry] = useState(0);
+  const [signOutError, setSignOutError] = useState('');
+
+  useEffect(() => {
+    let controller;
+    async function refresh() {
+      controller?.abort();
+      controller = new AbortController();
+      const { signal } = controller;
+      try {
+        const data = await staffRequest('/session', { signal });
+        if (!signal.aborted) {
+          setSession(current => {
+            if (data.mode !== 'demo') return { mode: 'managed', user: data.user };
+            if (current.mode === 'managed') return { mode: 'error', error: 'No se pudo verificar la sesión. Reintenta.' };
+            return data;
+          });
+        }
+      } catch (error) {
+        if (!signal.aborted) setSession({ mode: 'error', error: error.message });
+      }
+    }
+    refresh();
+    window.addEventListener(sessionEvent, refresh);
+    window.addEventListener('focus', refresh);
+    return () => {
+      controller?.abort();
+      window.removeEventListener(sessionEvent, refresh);
+      window.removeEventListener('focus', refresh);
+    };
+  }, [retry]);
+
+  async function signOut() {
+    setSignOutError('');
+    try {
+      await staffRequest('/logout', { method: 'POST', body: {} });
+      setSession({ mode: 'managed', user: null });
+      window.dispatchEvent(new Event(sessionEvent));
+    } catch (error) {
+      setSignOutError(error.message);
+    }
+  }
+
+  if (session.mode === 'demo' || session.user && !session.user.mustChangePassword) {
+    return children({ user: session.user, signOut, signOutError });
+  }
+
+  return (
+    <main className="admin-auth">
+      <section className="admin-panel admin-auth-panel">
+        <Link className="admin-auth-brand" to="/"><Hotel aria-hidden="true" size={24} /> Hotel Terranova</Link>
+        <h1>{session.user ? 'Activa tu cuenta' : 'Acceso del personal'}</h1>
+        {session.mode === 'loading' && <p role="status">Comprobando la sesión…</p>}
+        {session.mode === 'error' && (
+          <>
+            <p className="text-red mb-3" role="alert">{session.error}</p>
+            <button type="button" className="admin-btn admin-btn-primary" onClick={() => setRetry(value => value + 1)}>Reintentar</button>
+          </>
+        )}
+        {session.mode === 'managed' && (
+          <AccountForm
+            key={session.user?.id ?? 'login'}
+            changing={Boolean(session.user)}
+            temporary={Boolean(session.user)}
+            onSignOut={session.user ? signOut : undefined}
+            onComplete={user => {
+              setSession({ mode: 'managed', user });
+              window.dispatchEvent(new Event(sessionEvent));
+            }}
+          />
+        )}
+        {signOutError && <p className="text-red mt-2" role="alert">{signOutError}</p>}
+      </section>
+    </main>
+  );
+}

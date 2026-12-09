@@ -3,6 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag,
   LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList,
+  UserRoundCog, CalendarDays, History, UserRound,
 } from 'lucide-react';
 import {
   PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, navigationFor, resolveProfile, saveProfile,
@@ -13,6 +14,7 @@ const ICONS = {
   dashboard: LayoutDashboard, rooms: BedDouble, inventory: ShoppingBag, website: Globe,
   arrivals: LogIn, departures: Users, availability: CalendarCheck, cash: Wallet,
   housekeeping: SprayCan, housekeepingRooms: ClipboardList,
+  staff: UserRoundCog, shifts: CalendarDays, audit: History, myShifts: CalendarDays, account: UserRound,
 };
 
 function profileStorage() {
@@ -23,19 +25,21 @@ function profileStorage() {
   }
 }
 
-export default function AdminLayout() {
+export default function AdminLayout({ user, signOut, signOutError }) {
   const { pathname } = useLocation();
   // Perfil de demostración: preferencia local por pestaña, no es inicio de sesión.
-  const [profile, setProfile] = useState(() => loadProfile(profileStorage()));
+  const [demoProfile, setDemoProfile] = useState(() => loadProfile(profileStorage()));
+  const managed = Boolean(user);
+  const profile = user?.role ?? demoProfile;
 
   const changeProfile = (value) => {
     const next = resolveProfile(value);
-    setProfile(next);
+    setDemoProfile(next);
     saveProfile(profileStorage(), next);
   };
 
   // Protección de URLs directas, recarga y atrás: fuera del perfil → inicio del perfil.
-  const allowed = canAccess(profile, pathname);
+  const allowed = canAccess(profile, pathname, { managed });
 
   return (
     <div className="admin-container">
@@ -48,7 +52,7 @@ export default function AdminLayout() {
         </div>
 
         <nav className="admin-nav" aria-label="Gestión hotelera">
-          {navigationFor(profile).map((section) => (
+          {navigationFor(profile, { managed }).map((section) => (
             <Fragment key={section.title ?? 'main'}>
               {section.title && <p className="admin-nav-title">{section.title}</p>}
               {section.items.map((item) => {
@@ -76,6 +80,14 @@ export default function AdminLayout() {
         <header className="admin-header">
           <h1 className="admin-page-title">Sistema de Gestión</h1>
           <div className="admin-user-info">
+            {managed ? (
+              <div className="staff-session-info">
+                <div><strong>{user.name}</strong><p className="text-sm text-gray">{PROFILES[profile].label}</p></div>
+                <button type="button" className="admin-btn staff-secondary staff-action" onClick={signOut}>
+                  <LogOut size={16} aria-hidden="true" /> Cerrar sesión
+                </button>
+              </div>
+            ) : (
             <div className="role-selector">
               <label htmlFor="admin-role">Perfil de demostración</label>
               <select
@@ -91,10 +103,12 @@ export default function AdminLayout() {
                 Selección de perfil para la demostración local.
               </span>
             </div>
+            )}
           </div>
         </header>
         <div className="admin-content">
-          {allowed ? <Outlet context={{ profile }} /> : <Navigate to={homePath(profile)} replace />}
+          {signOutError && <p className="text-red mb-2" role="alert">{signOutError}</p>}
+          {allowed ? <Outlet context={{ profile, user }} /> : <Navigate to={homePath(profile)} replace />}
         </div>
       </main>
     </div>
