@@ -1,9 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useAdmin } from './AdminContext';
-import { Printer, Plus, ShoppingCart, CheckCircle, AlertTriangle, Smartphone, X } from 'lucide-react';
+import { Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X } from 'lucide-react';
+import { parseCopAmount } from './extraCharges';
 
 export default function Reception() {
-  const { rooms, checkIn, checkOut, addExtraCharge, inventoryItems } = useAdmin();
+  const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = useAdmin();
   
   // Estados para Check-In (Hospedaje y Cobro)
   const [selectedRoom, setSelectedRoom] = useState('');
@@ -38,6 +39,10 @@ export default function Reception() {
   const [extraAmount, setExtraAmount] = useState('');
   const [extraIsPaid, setExtraIsPaid] = useState(false);
   const [extraCart, setExtraCart] = useState([]);
+  const [extraError, setExtraError] = useState('');
+  const [extraSuccess, setExtraSuccess] = useState('');
+  const nextCartLineId = useRef(0);
+  const savedCart = useRef(null);
 
   // Estados para Ventana de Liquidación (Check-Out)
   const [checkoutRoom, setCheckoutRoom] = useState(null);
@@ -108,37 +113,55 @@ export default function Reception() {
 
   const handleAddExtraToCart = (e) => {
     e.preventDefault();
-    if(extraDesc && extraAmount) {
-      setExtraCart([...extraCart, {
-        id: Date.now(),
-        itemId: extraItemId ? parseInt(extraItemId) : null,
-        desc: extraDesc,
-        amount: extraAmount,
-        isPaid: extraIsPaid
-      }]);
-      setExtraItemId('');
-      setExtraDesc('');
-      setExtraAmount('');
-      // Mantener el estado de pago por si quieren agregar más con el mismo estado
+    const catalogItem = extraItemId ? inventoryItems.find(i => i.id === parseInt(extraItemId)) : null;
+    if (extraItemId && !catalogItem) {
+      setExtraError('El ítem seleccionado ya no está disponible.');
+      return;
     }
+    const amountValue = parseCopAmount(catalogItem ? catalogItem.price : extraAmount);
+    const descValue = (catalogItem ? catalogItem.name : extraDesc).trim();
+    if (!descValue || amountValue === null) {
+      setExtraError('Ingrese una descripción y un valor entero positivo en COP (ej. 3000 o 3.000).');
+      return;
+    }
+    setExtraError('');
+    const line = {
+      id: ++nextCartLineId.current,
+      itemId: catalogItem ? catalogItem.id : null,
+      desc: descValue,
+      amount: amountValue,
+      isPaid: extraIsPaid
+    };
+    setExtraCart(current => [...current, line]);
+    setExtraItemId('');
+    setExtraDesc('');
+    setExtraAmount('');
+    // Mantener el estado de pago por si quieren agregar más con el mismo estado
   };
 
   const handleRemoveFromCart = (id) => {
-    setExtraCart(extraCart.filter(item => item.id !== id));
+    setExtraError('');
+    setExtraCart(current => current.filter(item => item.id !== id));
   };
 
   const handleSaveAllExtras = () => {
-    if (extraRoomId && extraCart.length > 0) {
-      extraCart.forEach(item => {
-        addExtraCharge(extraRoomId, item.itemId, item.desc, item.amount, item.isPaid);
-      });
+    if (extraRoomId && extraCart.length > 0 && savedCart.current !== extraCart) {
+      const result = addExtraCharges(extraRoomId, extraCart);
+      if (!result.ok) {
+        setExtraError(result.error);
+        return;
+      }
+      savedCart.current = extraCart;
+      setExtraError('');
       setExtraRoomId(null);
       setExtraCart([]);
       setExtraIsPaid(false);
+      setExtraSuccess(`Se registraron ${extraCart.length} consumos en la habitación ${extraRoomId}.`);
     }
   };
 
   const handleCancelExtra = () => {
+    setExtraError('');
     setExtraRoomId(null);
     setExtraCart([]);
     setExtraItemId('');
@@ -299,8 +322,9 @@ export default function Reception() {
             <form onSubmit={handleAddExtraToCart} className="mt-4" style={{ backgroundColor: '#f8f9fa', padding: '15px', borderRadius: '8px', border: '1px solid #eee' }}>
               <h4 className="mb-2 text-sm text-gray">1. Agregar producto a la lista</h4>
               <div className="form-group mb-2">
-                <label style={{ fontSize: '0.8rem' }}>Seleccionar Inventario</label>
+                <label htmlFor="extra-catalog-item" style={{ fontSize: '0.8rem' }}>Seleccionar Inventario</label>
                 <select 
+                  id="extra-catalog-item"
                   className="admin-select"
                   value={extraItemId}
                   onChange={(e) => {
@@ -329,12 +353,12 @@ export default function Reception() {
 
               <div className="grid-2-cols gap-2 mb-2">
                 <div className="form-group mb-0">
-                  <label style={{ fontSize: '0.8rem' }}>Descripción</label>
-                  <input type="text" required className="admin-input" placeholder="Ej. Minibar" value={extraDesc} onChange={e=>setExtraDesc(e.target.value)} />
+                  <label htmlFor="extra-description" style={{ fontSize: '0.8rem' }}>Descripción</label>
+                  <input id="extra-description" type="text" required className="admin-input" placeholder="Ej. Minibar" value={extraDesc} readOnly={Boolean(extraItemId)} onChange={e=>setExtraDesc(e.target.value)} />
                 </div>
                 <div className="form-group mb-0">
-                  <label style={{ fontSize: '0.8rem' }}>Valor (COP)</label>
-                  <input type="text" required className="admin-input" placeholder="$0" value={extraAmount} onChange={e=>setExtraAmount(e.target.value)} />
+                  <label htmlFor="extra-amount" style={{ fontSize: '0.8rem' }}>Valor (COP)</label>
+                  <input id="extra-amount" type="text" required className="admin-input" placeholder="$0" value={extraAmount} readOnly={Boolean(extraItemId)} title={extraItemId ? 'Precio vigente del catálogo' : undefined} onChange={e=>setExtraAmount(e.target.value)} />
                 </div>
               </div>
 
@@ -371,16 +395,20 @@ export default function Reception() {
                           Monto: ${item.amount} | Estado: {item.isPaid ? 'Pagado' : 'Pendiente'}
                         </div>
                       </div>
-                      <button onClick={() => handleRemoveFromCart(item.id)} className="text-red hover:underline p-1" style={{color: '#e74c3c'}}><X size={16}/></button>
+                      <button type="button" aria-label={`Quitar ${item.desc}`} onClick={() => handleRemoveFromCart(item.id)} className="text-red hover:underline p-1" style={{color: '#e74c3c'}}><X size={16}/></button>
                     </li>
                   ))}
                 </ul>
               )}
             </div>
 
+            {extraError && (
+              <p role="alert" className="text-sm mt-2 text-red">{extraError}</p>
+            )}
+
             <div className="flex gap-2 mt-4 pt-4 border-t">
-              <button 
-                className="admin-btn" 
+              <button
+                className="admin-btn"
                 style={{ flex: 1, backgroundColor: extraCart.length > 0 ? 'var(--color-primary)' : '#ccc' }} 
                 onClick={handleSaveAllExtras}
                 disabled={extraCart.length === 0}
@@ -394,6 +422,7 @@ export default function Reception() {
       )}
 
       {/* INTERFAZ NORMAL */}
+      <div role="status" className="text-green no-print">{extraSuccess}</div>
       <div className="grid-2-cols no-print">
         <div className="admin-panel">
           <div className="admin-panel-header">
@@ -667,7 +696,10 @@ export default function Reception() {
                     <button 
                       className="admin-btn"
                       style={{ flex: '1 1 45%', backgroundColor: '#fff9e6', color: '#e1b12c', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', border: '1px solid #e1b12c' }}
-                      onClick={() => setExtraRoomId(room.id)}
+                      onClick={() => {
+                        setExtraSuccess('');
+                        setExtraRoomId(room.id);
+                      }}
                     >
                       <Plus size={14} /> Consumo
                     </button>

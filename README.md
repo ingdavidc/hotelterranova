@@ -1,16 +1,15 @@
-# React + Vite
+# Hotel Terranova
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+Aplicación React y Vite con el sitio público del hotel y un panel de demostración para recepción, habitaciones y aseo, inventario y gestión de contenidos. Los datos operativos viven en la memoria del navegador y se reinician al recargar. Utiliza datos ficticios.
 
-Currently, two official plugins are available:
+## Ejecutar y verificar
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+```sh
+npm ci
+npm run dev
+node --test src/admin/*.test.js
+npm run lint
+npm run build
+```
 
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Abre `/admin/reception` para probar el panel. Usa una habitación ocupada de la demo y registra en el mismo carrito un producto pagado y otro pendiente. Comprueba que ambos aparezcan en la liquidación, que se descuente el stock de los dos y que el tablero muestre el primer importe como cobrado y el segundo como saldo. Si una línea excede las existencias o cambia su precio, el lote se rechaza y el carrito queda disponible para corregirlo.
