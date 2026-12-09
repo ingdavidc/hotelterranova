@@ -1,5 +1,6 @@
 import { createContext, useContext, useRef, useState } from 'react';
 import { applyExtraCharges, createRecordId } from './extraCharges';
+import { applyCheckIn, applyCheckOut } from './cash';
 
 const AdminContext = createContext();
 
@@ -91,21 +92,11 @@ export const AdminProvider = ({ children }) => {
     updateRooms(rooms => rooms.map(room => room.id === roomId ? { ...room, isOnline: !room.isOnline } : room));
   };
 
-  const checkIn = (roomId, guestName, checkoutDate, amount, paymentMethod, transactionCode, inventoryData, guestDetails) => {
+  const checkIn = (input) => {
     const wifiPin = Math.floor(100000 + Math.random() * 900000).toString();
-    editPhysicalRoom(roomId, {
-      status: 'ocupada',
-      guest: guestName,
-      checkout: checkoutDate,
-      checkinDate: new Date().toISOString(),
-      amountPaid: amount,
-      paymentMethod,
-      transactionCode,
-      wifiPin,
-      inventory: inventoryData || {},
-      extras: [],
-      guestDetails: guestDetails || {},
-    });
+    const result = applyCheckIn(latestState.current, input, { wifiPin });
+    if (result.ok) publish(result.state);
+    return result;
   };
 
   const addExtraCharges = (roomId, lines) => {
@@ -114,45 +105,10 @@ export const AdminProvider = ({ children }) => {
     return result;
   };
 
-  const checkOut = (roomId) => {
-    const current = latestState.current;
-    const room = current.rooms.find(room => room.id === roomId);
-    if (!room) return;
-
-    const date = new Date().toISOString();
-    const nextSaleId = createRecordId(current.salesHistory);
-    const createSale = (description, amount, type) => ({
-      id: nextSaleId(), date, description, amount: parseInt(amount) || 0, type, roomId,
-    });
-    const sales = [];
-    if (room.amountPaid) {
-      const amount = typeof room.amountPaid === 'string' ? room.amountPaid.replace(/[^0-9]/g, '') : room.amountPaid;
-      sales.push(createSale(`Hospedaje Hab. ${roomId}`, amount, 'hospedaje'));
-    }
-    for (const extra of room.extras || []) {
-      if (!extra.isPaid) {
-        sales.push(createSale(`Cobro Salida: ${extra.description} (Hab. ${roomId})`, extra.amount, 'consumo'));
-      }
-    }
-
-    publish({
-      ...current,
-      salesHistory: [...current.salesHistory, ...sales],
-      rooms: current.rooms.map(item => item.id === roomId ? {
-        ...item,
-        status: 'disponible',
-        cleanStatus: 'sucia',
-        guest: null,
-        checkout: null,
-        amountPaid: null,
-        paymentMethod: null,
-        transactionCode: null,
-        wifiPin: null,
-        inventory: null,
-        extras: null,
-        guestDetails: null,
-      } : item),
-    });
+  const checkOut = (roomId, expected, payment) => {
+    const result = applyCheckOut(latestState.current, roomId, expected, payment);
+    if (result.ok) publish(result.state);
+    return result;
   };
 
   return (

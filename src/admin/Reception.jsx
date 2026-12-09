@@ -1,7 +1,8 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useAdmin } from './AdminContext';
 import { Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X } from 'lucide-react';
 import { parseCopAmount } from './extraCharges';
+import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 
 export default function Reception() {
   const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = useAdmin();
@@ -40,7 +41,7 @@ export default function Reception() {
   const [extraIsPaid, setExtraIsPaid] = useState(false);
   const [extraCart, setExtraCart] = useState([]);
   const [extraError, setExtraError] = useState('');
-  const [extraSuccess, setExtraSuccess] = useState('');
+  const [notice, setNotice] = useState('');
   const nextCartLineId = useRef(0);
   const savedCart = useRef(null);
 
@@ -51,31 +52,34 @@ export default function Reception() {
   const [retKeys, setRetKeys] = useState(false);
 
   const [coDays, setCoDays] = useState(1);
-  const [coAccommodationTotal, setCoAccommodationTotal] = useState(0);
   const [coPaymentMethod, setCoPaymentMethod] = useState('Efectivo');
+  const [coReference, setCoReference] = useState('');
+  const [checkoutError, setCheckoutError] = useState('');
+  const [checkinError, setCheckinError] = useState('');
 
-  useEffect(() => {
-    if (checkoutRoom) {
-      let days = 1;
-      if (checkoutRoom.checkinDate) {
-         const diffTime = Math.abs(new Date() - new Date(checkoutRoom.checkinDate));
-         days = Math.ceil(diffTime / (1000 * 60 * 60 * 24)) || 1;
-      }
-      setCoDays(days);
-      const accAmount = parseInt(String(checkoutRoom.amountPaid || '0').replace(/\D/g, '')) || 0;
-      setCoAccommodationTotal(accAmount);
-      setCoPaymentMethod('Efectivo');
-    }
-  }, [checkoutRoom]);
+  const coAccommodationTotal = accommodationPaid(checkoutRoom);
+  const coPending = pendingTotal(checkoutRoom);
+
+  const openCheckout = (room) => {
+    const days = room.checkinDate
+      ? Math.ceil(Math.abs(Date.now() - new Date(room.checkinDate)) / (1000 * 60 * 60 * 24)) || 1
+      : 1;
+    setCoDays(days);
+    setCoPaymentMethod('Efectivo');
+    setCoReference('');
+    setCheckoutError('');
+    setRetTV(false); setRetAC(false); setRetKeys(false);
+    setCheckoutRoom(room);
+  };
+
+  const closeCheckout = () => {
+    setCheckoutRoom(null); setCheckoutError('');
+    setRetTV(false); setRetAC(false); setRetKeys(false);
+  };
 
   const handleCheckIn = (e) => {
     e.preventDefault();
     if(selectedRoom && guestName && checkoutDate && amount && guestIdNumber && guestOrigin && guestPhone) {
-      if(paymentMethod !== 'Efectivo' && !transactionCode) {
-        alert('Por favor, ingrese el código de transacción para pagos electrónicos.');
-        return;
-      }
-
       const inventoryData = { tv: invTV, ac: invAC, keys: invKeys, other: invOther };
       const guestDetails = { 
         idType: guestIdType, 
@@ -87,8 +91,15 @@ export default function Reception() {
         companions: companions 
       };
 
-      checkIn(parseInt(selectedRoom), guestName, checkoutDate, amount, paymentMethod, transactionCode, inventoryData, guestDetails);
-      
+      const result = checkIn({
+        roomId: parseInt(selectedRoom), guestName, checkoutDate, amount, paymentMethod, transactionCode, inventory: inventoryData, guestDetails,
+      });
+      if (!result.ok) {
+        setCheckinError(result.error);
+        return;
+      }
+      setCheckinError('');
+
       // Reset Form
       setSelectedRoom(''); setGuestName(''); setCheckoutDate(''); setAmount('');
       setPaymentMethod('Efectivo'); setTransactionCode('');
@@ -96,9 +107,9 @@ export default function Reception() {
       setGuestPhoneCode('+57'); setGuestPhone('');
       setCompanions([]);
       setInvTV(true); setInvAC(true); setInvKeys(1); setInvOther('');
-      alert('Check-in realizado con éxito.');
+      setNotice(`Ingreso registrado en la habitación ${selectedRoom}.`);
     } else {
-      alert('Por favor, complete todos los campos obligatorios del registro TRA, Contacto y Hospedaje.');
+      setCheckinError('Complete los campos obligatorios del registro, contacto y hospedaje.');
     }
   };
 
@@ -156,7 +167,7 @@ export default function Reception() {
       setExtraRoomId(null);
       setExtraCart([]);
       setExtraIsPaid(false);
-      setExtraSuccess(`Se registraron ${extraCart.length} consumos en la habitación ${extraRoomId}.`);
+      setNotice(`Se registraron ${extraCart.length} consumos en la habitación ${extraRoomId}.`);
     }
   };
 
@@ -174,14 +185,21 @@ export default function Reception() {
     if (!checkoutRoom) return;
     
     // Verificar si el inventario fue entregado y no se ha devuelto
-    if (checkoutRoom.inventory?.tv && !retTV) return alert('Falta confirmar recepción del Control TV');
-    if (checkoutRoom.inventory?.ac && !retAC) return alert('Falta confirmar recepción del Control AC');
-    if (checkoutRoom.inventory?.keys > 0 && !retKeys) return alert('Falta confirmar recepción de las Llaves');
+    if (checkoutRoom.inventory?.tv && !retTV) return setCheckoutError('Confirme la devolución del control de TV.');
+    if (checkoutRoom.inventory?.ac && !retAC) return setCheckoutError('Confirme la devolución del control de aire acondicionado.');
+    if (checkoutRoom.inventory?.keys > 0 && !retKeys) return setCheckoutError('Confirme la devolución de las llaves.');
 
-    checkOut(checkoutRoom.id);
-    alert(`Check-out exitoso. La habitación ${checkoutRoom.id} pasó a estado "Sucia" automáticamente para su respectivo aseo.`);
-    setCheckoutRoom(null);
-    setRetTV(false); setRetAC(false); setRetKeys(false);
+    const result = checkOut(
+      checkoutRoom.id,
+      { checkinDate: checkoutRoom.checkinDate ?? null, pendingTotal: coPending, pendingCount: pendingExtras(checkoutRoom).length },
+      { method: coPaymentMethod, reference: coReference },
+    );
+    if (!result.ok) {
+      setCheckoutError(result.error);
+      return;
+    }
+    setNotice(`Salida registrada. La habitación ${checkoutRoom.id} queda pendiente de aseo.`);
+    closeCheckout();
   };
 
   const availableRooms = rooms.filter(r => r.status === 'disponible' && r.cleanStatus === 'limpia');
@@ -273,41 +291,52 @@ export default function Reception() {
                     <strong className="text-sm">{coDays} días</strong>
                   </div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm">Valor Alojamiento:</span>
+                    <span className="text-sm">Alojamiento (ya pagado):</span>
                     <strong className="text-sm">$ {coAccommodationTotal.toLocaleString()}</strong>
                   </div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm">Consumos Adicionales:</span>
-                    <strong className="text-sm">$ {checkoutRoom?.extras?.filter(e => !e.isPaid).reduce((sum, e) => sum + (parseInt(String(e.amount).replace(/\D/g, '')) || 0), 0).toLocaleString()}</strong>
+                    <span className="text-sm">Consumos Pendientes:</span>
+                    <strong className="text-sm">$ {coPending.toLocaleString()}</strong>
                   </div>
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <div className="flex justify-between mb-2 text-xl font-bold" style={{ color: 'var(--color-primary)', borderBottom: '2px solid var(--color-primary)', paddingBottom: '10px' }}>
-                    <span>Total a Cobrar:</span>
-                    <span>$ {(coAccommodationTotal + checkoutRoom?.extras?.filter(e => !e.isPaid).reduce((sum, e) => sum + (parseInt(String(e.amount).replace(/\D/g, '')) || 0), 0)).toLocaleString()}</span>
+                    <span>Saldo a Cobrar:</span>
+                    <span>$ {coPending.toLocaleString()}</span>
                   </div>
-                  <div className="form-group mb-0">
-                    <label style={{ fontSize: '0.8rem' }}>Método de Pago</label>
-                    <select 
-                      value={coPaymentMethod} 
-                      onChange={e => setCoPaymentMethod(e.target.value)}
-                      style={{ padding: '8px', fontSize: '0.9rem' }}
-                    >
-                      <option value="Efectivo">Efectivo</option>
-                      <option value="Tarjeta de Crédito">Tarjeta de Crédito</option>
-                      <option value="Tarjeta de Débito">Tarjeta de Débito</option>
-                      <option value="Transferencia">Transferencia</option>
-                    </select>
-                  </div>
+                  {coPending > 0 && (
+                    <>
+                      <div className="form-group mb-0">
+                        <label htmlFor="checkout-payment" style={{ fontSize: '0.8rem' }}>Método de pago al salir</label>
+                        <select
+                          id="checkout-payment"
+                          className="admin-select"
+                          value={coPaymentMethod}
+                          onChange={e => setCoPaymentMethod(e.target.value)}
+                          style={{ padding: '8px', fontSize: '0.9rem' }}
+                        >
+                          <option value="Efectivo">Efectivo</option>
+                          <option value="Tarjeta de Crédito">Tarjeta de Crédito</option>
+                          <option value="Tarjeta de Débito">Tarjeta de Débito</option>
+                          <option value="Transferencia">Transferencia</option>
+                        </select>
+                      </div>
+                      {coPaymentMethod !== 'Efectivo' && (
+                        <div className="form-group mb-0">
+                          <label htmlFor="checkout-reference" style={{ fontSize: '0.8rem' }}>Referencia del pago al salir</label>
+                          <input id="checkout-reference" type="text" className="admin-input" value={coReference} onChange={e => setCoReference(e.target.value)} />
+                        </div>
+                      )}
+                    </>
+                  )}
                 </div>
               </div>
             </div>
 
+            {checkoutError && <p role="alert" className="text-sm mt-2 text-red">{checkoutError}</p>}
             <div className="flex gap-2 mt-4">
               <button className="admin-btn admin-btn-danger" onClick={confirmCheckOut}>Confirmar Check-Out y Liberar</button>
-              <button className="admin-btn" style={{backgroundColor: '#ccc'}} onClick={() => {
-                setCheckoutRoom(null); setRetTV(false); setRetAC(false); setRetKeys(false);
-              }}>Cancelar</button>
+              <button className="admin-btn" style={{backgroundColor: '#ccc'}} onClick={closeCheckout}>Cancelar</button>
             </div>
           </div>
         </div>
@@ -422,7 +451,7 @@ export default function Reception() {
       )}
 
       {/* INTERFAZ NORMAL */}
-      <div role="status" className="text-green no-print">{extraSuccess}</div>
+      <div role="status" className="text-green no-print">{notice}</div>
       <div className="grid-2-cols no-print">
         <div className="admin-panel">
           <div className="admin-panel-header">
@@ -430,8 +459,9 @@ export default function Reception() {
           </div>
           <form className="admin-form" onSubmit={handleCheckIn}>
             <div className="form-group">
-              <label>Habitación Disponible (Limpia)</label>
+              <label htmlFor="checkin-room">Habitación disponible (limpia)</label>
               <select 
+                id="checkin-room"
                 value={selectedRoom} 
                 onChange={(e) => setSelectedRoom(e.target.value)}
                 required
@@ -444,8 +474,9 @@ export default function Reception() {
               </select>
             </div>
             <div className="form-group">
-              <label>Fecha de Salida Prevista</label>
+              <label htmlFor="checkin-date">Fecha de salida prevista</label>
               <input 
+                id="checkin-date"
                 type="date" 
                 className="admin-input" 
                 value={checkoutDate}
@@ -459,14 +490,14 @@ export default function Reception() {
               <h4 className="text-sm mb-2" style={{color: '#2f3640', fontWeight: 'bold'}}>Datos de Registro (MinCIT - TRA)</h4>
               
               <div className="form-group mb-2">
-                <label>Nombres y Apellidos del Titular</label>
-                <input type="text" className="admin-input" value={guestName} onChange={(e) => setGuestName(e.target.value)} required placeholder="Ej. Carlos Martínez" />
+                <label htmlFor="checkin-guest">Nombres y apellidos del titular</label>
+                <input id="checkin-guest" type="text" className="admin-input" value={guestName} onChange={(e) => setGuestName(e.target.value)} required placeholder="Ej. Carlos Martínez" />
               </div>
 
               <div className="flex gap-2 mb-2">
                 <div className="form-group" style={{flex: 1}}>
-                  <label>Tipo Documento</label>
-                  <select className="admin-select" value={guestIdType} onChange={e=>setGuestIdType(e.target.value)}>
+                  <label htmlFor="checkin-id-type">Tipo de documento</label>
+                  <select id="checkin-id-type" className="admin-select" value={guestIdType} onChange={e=>setGuestIdType(e.target.value)}>
                     <option value="CC">Cédula de Ciudadanía</option>
                     <option value="CE">Cédula de Extranjería</option>
                     <option value="PA">Pasaporte</option>
@@ -474,19 +505,19 @@ export default function Reception() {
                   </select>
                 </div>
                 <div className="form-group" style={{flex: 2}}>
-                  <label>Número de Documento</label>
-                  <input type="text" className="admin-input" required value={guestIdNumber} onChange={e=>setGuestIdNumber(e.target.value)} />
+                  <label htmlFor="checkin-id">Número de documento</label>
+                  <input id="checkin-id" type="text" className="admin-input" required value={guestIdNumber} onChange={e=>setGuestIdNumber(e.target.value)} />
                 </div>
               </div>
 
               <div className="flex gap-2 mb-2">
                 <div className="form-group" style={{flex: 1}}>
-                  <label>País / Ciudad de Procedencia</label>
-                  <input type="text" className="admin-input" placeholder="Ej. Colombia, Bogotá" required value={guestOrigin} onChange={e=>setGuestOrigin(e.target.value)} />
+                  <label htmlFor="checkin-origin">País o ciudad de procedencia</label>
+                  <input id="checkin-origin" type="text" className="admin-input" placeholder="Ej. Colombia, Bogotá" required value={guestOrigin} onChange={e=>setGuestOrigin(e.target.value)} />
                 </div>
                 <div className="form-group" style={{flex: 1}}>
-                  <label>Motivo del Viaje</label>
-                  <select className="admin-select" value={guestTravelReason} onChange={e=>setGuestTravelReason(e.target.value)}>
+                  <label htmlFor="checkin-purpose">Motivo del viaje</label>
+                  <select id="checkin-purpose" className="admin-select" value={guestTravelReason} onChange={e=>setGuestTravelReason(e.target.value)}>
                     <option value="Turismo">Turismo / Ocio</option>
                     <option value="Negocios">Negocios / Trabajo</option>
                     <option value="Salud">Salud</option>
@@ -499,8 +530,9 @@ export default function Reception() {
               {/* WHATSAPP DEL HUÉSPED */}
               <div className="flex gap-2 mb-2">
                 <div className="form-group" style={{flex: 1}}>
-                  <label>Cód. País</label>
+                  <label htmlFor="checkin-country-code">Cód. país</label>
                   <input 
+                    id="checkin-country-code"
                     type="text" 
                     list="countryCodes" 
                     className="admin-input" 
@@ -522,8 +554,8 @@ export default function Reception() {
                   </datalist>
                 </div>
                 <div className="form-group" style={{flex: 2}}>
-                  <label>Número de WhatsApp</label>
-                  <input type="text" className="admin-input" required placeholder="Ej. 3001234567" value={guestPhone} onChange={e=>setGuestPhone(e.target.value)} />
+                  <label htmlFor="checkin-phone">Número de WhatsApp</label>
+                  <input id="checkin-phone" type="tel" className="admin-input" required placeholder="Ej. 3001234567" value={guestPhone} onChange={e=>setGuestPhone(e.target.value)} />
                 </div>
               </div>
 
@@ -601,8 +633,9 @@ export default function Reception() {
 
             {/* COBRO HOSPEDAJE */}
             <div className="form-group">
-              <label>Monto del Hospedaje</label>
+              <label htmlFor="checkin-amount">Monto del hospedaje</label>
               <input 
+                id="checkin-amount"
                 type="text" 
                 className="admin-input" 
                 placeholder="$0 COP" 
@@ -613,8 +646,9 @@ export default function Reception() {
             </div>
             
             <div className="form-group">
-              <label>Método de Pago</label>
+              <label htmlFor="checkin-payment">Método de pago al ingresar</label>
               <select 
+                id="checkin-payment"
                 value={paymentMethod} 
                 onChange={(e) => setPaymentMethod(e.target.value)}
                 className="admin-select"
@@ -630,8 +664,9 @@ export default function Reception() {
 
             {paymentMethod !== 'Efectivo' && (
               <div className="form-group">
-                <label>Código de Aprobación o Referencia</label>
+                <label htmlFor="checkin-reference">Código de aprobación o referencia</label>
                 <input 
+                  id="checkin-reference"
                   type="text" 
                   className="admin-input" 
                   placeholder="Ej. 12345678" 
@@ -641,6 +676,7 @@ export default function Reception() {
               </div>
             )}
 
+            {checkinError && <p role="alert" className="text-sm mt-2 text-red">{checkinError}</p>}
             <button type="submit" className="admin-btn admin-btn-primary" style={{marginTop: '15px'}}>Registrar Ingreso (Check-In)</button>
           </form>
         </div>
@@ -661,11 +697,11 @@ export default function Reception() {
                       <p>Salida: {room.checkout}</p>
                       <p style={{fontSize: '0.8rem', color: '#166534', marginTop: '5px'}}>PIN WiFi: {room.wifiPin}</p>
                       {room.extras && room.extras.length > 0 && (
-                        <p style={{fontSize: '0.8rem', color: '#c23616', fontWeight: 'bold'}}>{room.extras.filter(e => !e.isPaid).length} Consumos Pendientes</p>
+                        <p style={{fontSize: '0.8rem', color: '#c23616', fontWeight: 'bold'}}>{pendingExtras(room).length} Consumos Pendientes</p>
                       )}
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <p style={{ fontWeight: 'bold' }}>Hospedaje: {room.amountPaid}</p>
+                      <p style={{ fontWeight: 'bold' }}>Hospedaje: {accommodationPaid(room).toLocaleString()}</p>
                       <p style={{ fontSize: '0.8rem' }}>{room.paymentMethod}</p>
                     </div>
                   </div>
@@ -697,7 +733,7 @@ export default function Reception() {
                       className="admin-btn"
                       style={{ flex: '1 1 45%', backgroundColor: '#fff9e6', color: '#e1b12c', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', border: '1px solid #e1b12c' }}
                       onClick={() => {
-                        setExtraSuccess('');
+                        setNotice('');
                         setExtraRoomId(room.id);
                       }}
                     >
@@ -706,7 +742,7 @@ export default function Reception() {
                     <button 
                       className="admin-btn admin-btn-danger"
                       style={{ flex: '1 1 45%', fontSize: '0.75rem', padding: '6px' }}
-                      onClick={() => setCheckoutRoom(room)}
+                      onClick={() => openCheckout(room)}
                     >
                       Check-Out
                     </button>

@@ -1,9 +1,15 @@
-import React from 'react';
+import { useEffect, useState } from 'react';
 import { useAdmin } from './AdminContext';
+import { summarizeDay, pendingTotal } from './cash';
 import { Users, CheckCircle, Clock, AlertTriangle, DollarSign, TrendingUp, CreditCard } from 'lucide-react';
 
 export default function Dashboard() {
   const { rooms, salesHistory } = useAdmin();
+  const [clock, setClock] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setClock(Date.now()), 30000);
+    return () => clearInterval(timer);
+  }, []);
 
   const totalRooms = rooms.length;
   const occupiedRooms = rooms.filter(r => r.status === 'ocupada').length;
@@ -13,25 +19,13 @@ export default function Dashboard() {
 
   const occupancyRate = totalRooms > 0 ? Math.round((occupiedRooms / totalRooms) * 100) : 0;
 
-  // Calculo de finanzas de hoy (Simulado considerando todo salesHistory como hoy por simplicidad del prototipo)
-  const totalRevenue = salesHistory.reduce((sum, sale) => sum + sale.amount, 0);
-  
-  // Cuentas por cobrar (Consumos pendientes en habitaciones ocupadas + Hospedaje si no ha pagado, pero el hospedaje asumimos que lo pagó)
-  let pendingReceivables = 0;
-  rooms.filter(r => r.status === 'ocupada').forEach(room => {
-    if (room.extras) {
-      pendingReceivables += room.extras.filter(e => !e.isPaid).reduce((sum, e) => sum + parseInt(e.amount), 0);
-    }
-  });
+  // Finanzas de la fecha hotelera actual (America/Bogota); el reloj se refresca para cruzar la medianoche.
+  const { revenue: totalRevenue, count: todayCount, top: topProducts } = summarizeDay(salesHistory, clock);
 
-  // Top productos vendidos (basado en descripción, simplificado)
-  const productSales = {};
-  salesHistory.filter(s => s.type === 'consumo').forEach(sale => {
-    productSales[sale.description] = (productSales[sale.description] || 0) + 1;
-  });
-  const topProducts = Object.entries(productSales)
-    .sort(([, a], [, b]) => b - a)
-    .slice(0, 3);
+  // Cuentas por cobrar: consumos pendientes en habitaciones ocupadas (el hospedaje se paga al ingreso).
+  const pendingReceivables = rooms
+    .filter(r => r.status === 'ocupada')
+    .reduce((sum, room) => sum + pendingTotal(room), 0);
 
   return (
     <div className="admin-dashboard">
@@ -41,7 +35,7 @@ export default function Dashboard() {
           <div>
             <h3 style={{margin: '0 0 5px 0', fontSize: '16px', fontWeight: 'normal', opacity: 0.9}}>Ingresos del Día</h3>
             <h1 style={{margin: 0, fontSize: '32px'}}>${totalRevenue.toLocaleString()} COP</h1>
-            <p style={{margin: '5px 0 0 0', fontSize: '12px', opacity: 0.8}}>{salesHistory.length} transacciones registradas</p>
+            <p style={{margin: '5px 0 0 0', fontSize: '12px', opacity: 0.8}}>{todayCount} movimientos de caja</p>
           </div>
           <DollarSign size={64} opacity={0.3} />
         </div>
@@ -103,7 +97,7 @@ export default function Dashboard() {
             </thead>
             <tbody>
               {rooms.filter(r => r.status === 'ocupada').map(room => {
-                const pending = room.extras ? room.extras.filter(e => !e.isPaid).reduce((s, e) => s + parseInt(e.amount), 0) : 0;
+                const pending = pendingTotal(room);
                 return (
                 <tr key={room.id}>
                   <td><strong>{room.id}</strong></td>
