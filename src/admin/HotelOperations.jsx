@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import AdminDialog from './AdminDialog';
+import { AMENITIES, amenityText } from './amenities.js';
 import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
 import { receptionHotel } from './receptionHotel.js';
@@ -24,7 +25,9 @@ function Operations({ view, user, demo }) {
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
   // Datos propios de Recepción: tarifas para llegadas; fichas y cargos para estadías.
-  const extra = useStaffResource(view === 'arrivals' ? '/rooms' : view === 'departures' ? '/reception' : null);
+  // Disponibilidad usa el catálogo para mostrar los servicios de cada habitación.
+  const extra = useStaffResource(view === 'arrivals' || view === 'availability' ? '/rooms'
+    : view === 'departures' ? '/reception' : null);
 
   if (resource.error === 'Recurso no encontrado.') return demo;
   const board = resource.data;
@@ -69,7 +72,12 @@ function FormDialog({ config, example, onCancel, run }) {
   const [values, setValues] = useState(config.initial || {});
   const [status, setStatus] = useState({ busy: false, error: '' });
   const fields = typeof config.fields === 'function' ? config.fields(values) : config.fields || [];
-  const valueOf = field => values[field.name] ?? (field.options ? Object.keys(field.options)[0] ?? '' : '');
+  const valueOf = field => values[field.name]
+    ?? (field.choices ? [] : field.options ? Object.keys(field.options)[0] ?? '' : '');
+  const toggle = (name, key, checked) => setValues(current => {
+    const others = (current[name] ?? []).filter(item => item !== key);
+    return { ...current, [name]: checked ? [...others, key] : others };
+  });
 
   async function submit(event) {
     event.preventDefault();
@@ -87,7 +95,18 @@ function FormDialog({ config, example, onCancel, run }) {
       <form className="mt-3" onSubmit={submit}>
         {example && <p className="mb-2"><strong>Registro de EJEMPLO.</strong></p>}
         {config.intro && <p className="mb-2">{typeof config.intro === 'function' ? config.intro(values) : config.intro}</p>}
-        {fields.map(({ name, label, options, ...input }) => (
+        {fields.map(({ name, label, options, choices, ...input }) => (choices ? (
+          <fieldset className="form-group admin-choices" key={name}>
+            <legend>{label}</legend>
+            {Object.entries(choices).map(([key, text]) => (
+              <label key={key}>
+                <input type="checkbox" checked={valueOf({ name, choices }).includes(key)}
+                  onChange={event => toggle(name, key, event.target.checked)} />
+                {text}
+              </label>
+            ))}
+          </fieldset>
+        ) : (
           <div className="form-group" key={name}>
             <label htmlFor={'op-' + name}>{label}</label>
             {options ? (
@@ -100,8 +119,8 @@ function FormDialog({ config, example, onCancel, run }) {
                 onChange={event => setValues(current => ({ ...current, [name]: event.target.value }))} />
             )}
           </div>
-        ))}
-        {status.error && <p className="text-red mb-2" role="alert">{status.error}</p>}
+        )))}
+        {status.error &&<p className="text-red mb-2" role="alert">{status.error}</p>}
         <div className="admin-dialog-actions">
           <button type="button" className="admin-btn staff-secondary" onClick={onCancel} disabled={status.busy}>Cerrar</button>
           <button type="submit" className="admin-btn admin-btn-primary" disabled={status.busy}>{status.busy ? 'Guardando…' : config.action}</button>
@@ -198,6 +217,7 @@ function NewReservation({ board, open }) {
             <li className="staff-card" key={room.id}>
               <h3>Hab. {room.code} · {room.category}</h3>
               <p>{money(room.nightlyRate)} por noche · total {money(room.total)}</p>
+              <Amenities list={room.amenities} />
               <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => open({
                 title: 'Reservar Hab. ' + room.code, action: 'Confirmar reserva', success: 'Reserva confirmada.',
                 fields: [{ name: 'guestName', label: 'Nombre del huésped', required: true, minLength: 2, maxLength: 80 }],
@@ -247,6 +267,16 @@ const roomState = room => !room.active ? 'Fuera de servicio'
   : room.occupied ? 'Ocupada'
     : room.cleanStatus === 'dirty' ? 'Pendiente de aseo' : 'Disponible';
 
+function Amenities({ list }) {
+  const text = amenityText(list);
+  return text ? <p className="text-gray">Servicios: {text}</p> : null;
+}
+
+/** Añade a las habitaciones del tablero los servicios que informa el catálogo. */
+const withAmenities = (rooms, catalog) => rooms.map(room => ({
+  ...room, amenities: catalog?.rooms.find(entry => entry.id === room.id)?.amenities,
+}));
+
 function RoomList({ title, rooms, action }) {
   return (
     <section className="admin-panel">
@@ -258,6 +288,7 @@ function RoomList({ title, rooms, action }) {
             <h3>Hab. {room.code}</h3>
             <p>{room.category}</p>
             <p><strong>{roomState(room)}</strong> · Aseo: {room.cleanStatus === 'dirty' ? 'Sucia' : 'Limpia'}</p>
+            <Amenities list={room.amenities} />
             {action?.(room)}
           </li>
         ))}
@@ -283,15 +314,24 @@ function Cleaning({ board, open, pending }) {
 
 function Rooms({ board, user, open, version }) {
   const resource = useStaffResource('/rooms?v=' + version);
+  // Sin la migración de servicios la base los ignoraría: no se ofrecen hasta que los admita.
+  const hasAmenities = Boolean(resource.data?.amenityOptions);
   const fields = [
     { name: 'category', label: 'Categoría', required: true, minLength: 2, maxLength: 60 },
     { name: 'capacity', label: 'Capacidad', min: 1, max: 20, ...number },
     { name: 'nightlyRate', label: 'Tarifa por noche (COP)', min: 1, ...number },
+    ...(hasAmenities ? [{ name: 'amenities', label: 'Servicios de la habitación', choices: AMENITIES }] : []),
   ];
-  const data = values => ({ category: values.category, capacity: Number(values.capacity), nightlyRate: Number(values.nightlyRate) });
+  const data = values => ({
+    category: values.category, capacity: Number(values.capacity), nightlyRate: Number(values.nightlyRate),
+    ...(hasAmenities && { amenities: values.amenities }),
+  });
   const edit = room => open({
     title: 'Editar Hab. ' + room.code, action: 'Guardar', success: 'Habitación actualizada.',
-    initial: { category: room.category, capacity: String(room.capacity), nightlyRate: String(room.nightlyRate), active: room.active ? 'yes' : 'no' },
+    initial: {
+      category: room.category, capacity: String(room.capacity), nightlyRate: String(room.nightlyRate), active: room.active ? 'yes' : 'no',
+      amenities: room.amenities ?? [],
+    },
     fields: [...fields, { name: 'active', label: 'En servicio', options: { yes: 'Sí', no: 'No' } }],
     body: values => ({ path: '/rooms/' + room.id, method: 'PATCH', id: room.id, ...data(values), active: values.active === 'yes' }),
   });
@@ -300,7 +340,7 @@ function Rooms({ board, user, open, version }) {
       <section className="admin-panel">
         <h2>Habitaciones y tarifas</h2>
         {user.role === 'admin' && (
-          <button type="button" className="admin-btn admin-btn-primary mt-2" onClick={() => open({
+          <button type="button" className="admin-btn admin-btn-primary mt-2" disabled={!resource.data && !resource.error} onClick={() => open({
             title: 'Nueva habitación', action: 'Crear habitación', success: 'Habitación creada.',
             fields: [{ name: 'code', label: 'Número o código', required: true, maxLength: 20 }, ...fields],
             body: values => ({ path: '/rooms', code: values.code, ...data(values) }),
@@ -312,13 +352,14 @@ function Rooms({ board, user, open, version }) {
             <li className="staff-card" key={room.id}>
               <h3>Hab. {room.code} · {room.category}</h3>
               <p>{room.capacity} personas · {money(room.nightlyRate)} por noche</p>
+              <Amenities list={room.amenities} />
               {!room.active && <p>Fuera de servicio</p>}
               {user.role === 'admin' && <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => edit(room)}>Editar</button>}
             </li>
           ))}
         </ul>
       </section>
-      <RoomList title="Estado actual" rooms={board.rooms} />
+      <RoomList title="Estado actual" rooms={withAmenities(board.rooms, resource.data)} />
     </>
   );
 }
@@ -386,7 +427,7 @@ const VIEWS = {
   dashboard: Overview,
   arrivals: Arrivals,
   departures: Stays,
-  availability: ({ board }) => <RoomList title="Disponibilidad de hoy" rooms={board.rooms} />,
+  availability: ({ board, extra }) => <RoomList title="Disponibilidad de hoy" rooms={withAmenities(board.rooms, extra.data)} />,
   rooms: Rooms,
   inventory: Inventory,
   housekeeping: props => <Cleaning {...props} pending />,

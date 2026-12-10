@@ -271,6 +271,8 @@ test('reservas enruta cada recurso al RPC propio con la sesión y el id de la ru
     ['/api/rooms', {}, 200, 'rooms', {}],
     ['/api/rooms', { method: 'POST', body: { code: 'F-1' } }, 201, 'room_create', { code: 'F-1' }],
     ['/api/rooms/7', { method: 'PATCH', body: { id: 99, active: false } }, 200, 'room_update', { id: 7, active: false }],
+    ['/api/rooms/7', { method: 'PATCH', body: { amenities: ['fan', 'jacuzzi'] } }, 200, 'room_update',
+      { id: 7, amenities: ['fan', 'jacuzzi'] }],
     ['/api/availability?checkIn=2099-03-10&checkOut=2099-03-12&guests=2', {}, 200, 'availability',
       { checkIn: '2099-03-10', checkOut: '2099-03-12', guests: '2' }],
     ['/api/reservations?from=2099-03-01&to=2099-03-31', {}, 200, 'reservations',

@@ -120,6 +120,25 @@ Todos los `POST` y `PATCH` de habitaciones y reservas envían además `mode` (`e
 
 **Rollback:** revierte el commit y vuelve a desplegar Pages. Deja las tablas en la base. Para bloquear además el acceso: `revoke execute on function public.terranova_reservations(text, text, jsonb) from service_role;`.
 
+#### Servicios de la habitación
+
+En **Habitaciones**, Administración marca en «Nueva habitación» o «Editar» los servicios de cada una: **Ventilador**, **Aire acondicionado** y **Jacuzzi**, en cualquier combinación. Se muestran en el catálogo, la disponibilidad de hoy, la consulta por fechas y la lista de habitaciones del ingreso directo. No cambian precios ni aforo, y no se publican en la web.
+
+En la API, `POST /api/rooms` y `PATCH /api/rooms/{id}` aceptan `amenities`, una lista con `fan`, `air_conditioning` o `jacuzzi`. Si se omite, se conserva lo guardado; `[]` quita todos. `GET /api/rooms` y `GET /api/availability` la devuelven por habitación.
+
+**Instalación:** aplica una sola vez [servicios de habitación](supabase/migrations/20261210040000_room_amenities.sql), después de [recepción](supabase/migrations/20261210030000_reception.sql). Las habitaciones existentes quedan sin servicios. Hasta aplicarla, el panel funciona como antes y no muestra las casillas.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages; la base puede quedarse como está, porque omitir `amenities` conserva los datos. Para retirar también el cambio del RPC, conservando la columna:
+
+```sql
+begin;
+drop function public.terranova_reservations(text, text, jsonb);
+alter function terranova.reservations_core(text, text, jsonb) rename to terranova_reservations;
+alter function terranova.terranova_reservations(text, text, jsonb) set schema public;
+grant execute on function public.terranova_reservations(text, text, jsonb) to service_role;
+commit;
+```
+
 ### Operación integrada (con sesión del personal)
 
 Reservas, estadías, consumos, inventario, aseo y Caja usan la misma base. Un cobro hecho en la salida aparece en la Caja del día.

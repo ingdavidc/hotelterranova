@@ -1,4 +1,5 @@
 // Adaptador entre la pantalla de Recepción (Reception.jsx) y la operación persistente.
+import { amenityText } from './amenities.js';
 import { METHODS, money } from './cashLedger.js';
 
 const WALLETS = ['Nequi', 'Daviplata', 'Bancolombia', 'PSE'];
@@ -55,9 +56,11 @@ export function receptionHotel({ board, catalog, records, send }) {
   const free = (catalog?.rooms ?? []).flatMap(room => {
     const state = board.rooms.find(entry => entry.id === room.id);
     if (!room.active || !state || state.occupied || state.cleanStatus !== 'clean') return [];
+    const services = amenityText(room.amenities);
     return [{
       id: room.id, code: room.code, nightlyRate: room.nightlyRate, status: 'disponible', cleanStatus: 'limpia',
-      type: room.category + ' · ' + money(room.nightlyRate) + ' por noche · hasta ' + room.capacity,
+      type: room.category + ' · ' + money(room.nightlyRate) + ' por noche · hasta ' + room.capacity
+        + (services && ' · ' + services),
     }];
   });
 
