@@ -8,7 +8,7 @@ const BODY_LIMIT = 16 * 1024;
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
 const CASH_ACTIONS = [
   'shift_open', 'shift_close', 'folio_open', 'charge_add', 'payment_add', 'folio_settle',
-  'fund_in', 'outflow_request', 'outflow_decide',
+  'fund_in', 'outflow_request', 'outflow_decide', 'refund_request', 'refund_decide',
 ];
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
@@ -248,17 +248,23 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         return respond(200, await call('audit_list'));
       case 'GET /api/cash': {
         if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+        const search = url.searchParams.get('q');
+        if (search !== null) {
+          const q = search.trim();
+          if (!q) throw badRequest('Escribe una referencia o un huésped para buscar.');
+          return respond(200, await provider.call('folio_search', hash, { q }, 'terranova_cash_v2'));
+        }
         const folio = url.searchParams.get('folioId');
         const shift = url.searchParams.get('shiftId');
         const op = folio ? 'folio' : shift ? 'shift_report' : 'overview';
         const id = folio || shift;
-        return respond(200, await provider.call(op, hash, id ? { id } : {}, 'terranova_cash'));
+        return respond(200, await provider.call(op, hash, id ? { id } : {}, 'terranova_cash_v2'));
       }
       case 'POST /api/cash': {
         if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
         const { action, ...data } = body;
         if (!CASH_ACTIONS.includes(action)) throw badRequest('La operación de caja no es válida.');
-        return respond(200, await provider.call(action, hash, data, 'terranova_cash'));
+        return respond(200, await provider.call(action, hash, data, 'terranova_cash_v2'));
       }
       default: {
         const staffId = method === 'PATCH' && /^\/api\/staff\/(\d{1,12})$/.exec(route)?.[1];

@@ -51,6 +51,12 @@ Con una cuenta de Administración o Recepción sobre Pages y Supabase, **Caja de
 
 **Instalación:** aplica una sola vez la [migración de caja](supabase/migrations/20261209235500_cash_folios.sql), después de la migración de personal y antes de desplegar Pages. Si falta, Caja muestra un error.
 
+Después aplica una sola vez la [migración de devoluciones](supabase/migrations/20261210003000_cash_refunds.sql), también antes de desplegar Pages: la versión nueva usa `terranova_cash_v2` y sin ella Caja muestra un error.
+
+**Buscar cuentas:** en **Cuentas de estadía** y al elegir cuenta para cobrar o devolver puedes buscar por referencia o huésped en todo el historial, incluidas las cerradas (para cobrar solo se ofrecen las abiertas). El texto se busca tal cual, sin comodines, y muestra hasta 50 coincidencias.
+
+**Cobros, saldos y devoluciones:** en la interfaz, el folio se llama **Cuenta de estadía**. Al abrir Caja, con o sin turno, se ven los **Cobros del día** (hora de Bogotá; Recepción sus turnos, Administración todos) y los **Saldos pendientes del hotel**. **Pago a proveedor** es solo en efectivo y se descuenta cuando Administración lo confirma. Una devolución se solicita desde la cuenta, sobre un cobro original y por su mismo medio: de **saldo a favor** o como **ajuste de un cargo** (descuenta el cargo y devuelve el valor; el saldo no cambia, por eso se admite en cuentas cerradas). Administración la confirma, con comprobante si es electrónica; el sistema solo registra, no mueve dinero. Las solicitudes pendientes impiden cerrar el turno donde se pidieron.
+
 **Datos de ejemplo:** el servidor inicia en modo `example`. La pantalla muestra **MODO EJEMPLO**, y cada turno, folio, movimiento y reporte CSV queda marcado como ejemplo. El navegador no puede cambiar el modo.
 
 **Paso futuro a datos reales** (solo cuando el titular lo autorice): cierra el turno abierto y ejecuta en SQL Editor `update terranova.cash_config set mode = 'real';`. Los registros de ejemplo se conservan, dejan de mostrarse y no pueden recibir cargos ni pagos reales. El cambio no borra nada ni afecta cuentas o credenciales.
@@ -58,14 +64,16 @@ Con una cuenta de Administración o Recepción sobre Pages y Supabase, **Caja de
 **Uso:**
 
 - Hay una sola caja física y un turno abierto a la vez. Se abre con el efectivo contado. Recepción opera y consulta solo sus turnos; Administración revisa todos y puede cerrar cualquiera.
-- Efectivo esperado = fondo inicial + pagos en efectivo + entradas de fondo − egresos − retiros confirmados. Tarjeta y transferencia o billetera se informan aparte. Las entradas de fondo las registra Administración.
+- Efectivo esperado = fondo inicial + pagos en efectivo + entradas de fondo − egresos, retiros y devoluciones en efectivo confirmados. Tarjeta y transferencia o billetera se informan aparte. Las entradas de fondo las registra Administración.
 - Un egreso o retiro a caja fuerte queda pendiente hasta que Administración confirma la entrega o lo rechaza. El cierre exige decidir los pendientes y justificar cualquier diferencia. Un turno cerrado no se modifica.
 - Los folios se crean a mano con una referencia de reserva o estadía y se comparten entre Recepción y Administración. Un anticipo queda a favor y se descuenta de los cargos posteriores. Un pago admite de 1 a 10 medios y no puede superar el saldo. El folio se liquida con saldo cero.
 - Cada operación lleva un identificador único. Un reintento después de un fallo de conexión reutiliza su identificador dentro de la misma pestaña, incluso tras recargar. Si cambias de pestaña o dispositivo, consulta los movimientos antes de repetir la operación.
 
-**Límites de esta fase:** no hay integración con las reservas, habitaciones ni consumos de la demostración; tampoco anulaciones, correcciones, devoluciones, reclamos, procesamiento de pagos ni facturación DIAN. Un anticipo mayor que los cargos deja el folio abierto. No escribas datos de tarjetas. Los listados muestran hasta 100 folios, 30 turnos y 30 solicitudes; el detalle de un folio, sus últimos 500 movimientos.
+**Límites de esta fase:** no hay integración con las reservas, habitaciones ni consumos de la demostración; tampoco anulaciones, correcciones (salvo el ajuste ligado a una devolución), reclamos, procesamiento de pagos ni facturación DIAN. Un anticipo mayor que los cargos deja el folio abierto. No escribas datos de tarjetas. Los listados muestran hasta 100 folios, 30 turnos y 30 solicitudes; el detalle de un folio, sus últimos 500 movimientos.
 
-**Rollback:** revierte el commit y vuelve a desplegar Pages. Deja las tablas `terranova.cash_*` en la base; no es necesario borrar datos. Para bloquear además el acceso: `revoke execute on function public.terranova_cash(text, text, jsonb) from service_role;`.
+**Rollback de devoluciones y búsqueda (a `c4698b4`):** antes de volver atrás, Administración debe confirmar o rechazar **todas las devoluciones pendientes**. La versión anterior no las muestra ni permite decidirlas, y la base seguiría impidiendo cerrar su turno. Después revierte el commit y vuelve a desplegar Pages. No deshagas la migración: las devoluciones confirmadas siguen contando en saldos y arqueo. Si ya volviste atrás con pendientes, despliega otra vez la versión nueva, decídelas y repite el rollback.
+
+**Retirar toda la Caja:** deja las tablas `terranova.cash_*` en la base; no es necesario borrar datos. Para bloquear además el acceso: `revoke execute on function public.terranova_cash(text, text, jsonb) from service_role;` y `revoke execute on function public.terranova_cash_v2(text, text, jsonb) from service_role;`.
 
 ### Abrir el panel de personal
 

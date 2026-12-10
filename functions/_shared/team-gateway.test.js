@@ -216,7 +216,7 @@ test('el reset cierra únicamente la solicitud observada tras un cambio confirma
 
 test('caja enruta lecturas y acciones conocidas al RPC propio con la sesión', async () => {
   const fake = transport(step => {
-    assert.equal(step.path, '/rest/v1/rpc/terranova_cash');
+    assert.equal(step.path, '/rest/v1/rpc/terranova_cash_v2');
     assert.match(step.body.p_token, /^[a-f0-9]{64}$/);
     return rpcResult({ ok: true });
   });
@@ -227,6 +227,16 @@ test('caja enruta lecturas y acciones conocidas al RPC propio con la sesión', a
   assert.equal((await handleTeamRequest(prepareRequest('/api/cash', { method: 'POST', session: SESSION, body }), ENV, fake.send)).status, 200);
   assert.deepEqual(fake.calls.map(step => step.body.p_op), ['overview', 'folio', 'shift_report', 'shift_open']);
   assert.deepEqual(fake.calls[3].body.p_data, { requestId: AUTH_ID, mode: 'example', openingAmount: 0 });
+});
+
+test('caja envía la búsqueda literal y no consulta la base si está vacía', async () => {
+  const fake = transport(() => rpcResult({ folios: [] }));
+  const get = route => handleTeamRequest(prepareRequest(route, { session: SESSION }), ENV, fake.send);
+  for (const route of ['/api/cash?q=', '/api/cash?q=%20%20']) assert.equal((await get(route)).status, 400);
+  assert.equal(fake.calls.length, 0);
+  assert.equal((await get('/api/cash?q=' + encodeURIComponent(' 100%_ & ok ') + '&v=1')).status, 200);
+  assert.equal(fake.calls[0].body.p_op, 'folio_search');
+  assert.deepEqual(fake.calls[0].body.p_data, { q: '100%_ & ok' });
 });
 
 test('caja rechaza sin sesión, origen ajeno y acciones desconocidas antes del RPC', async () => {

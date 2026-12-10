@@ -2,8 +2,11 @@ export const METHODS = { cash: 'Efectivo', card: 'Tarjeta', transfer: 'Transfere
 
 export const ENTRY_TYPES = {
   charge: 'Cargo', payment: 'Pago', advance: 'Anticipo',
-  fund_in: 'Entrada de fondo', expense: 'Egreso', safe_drop: 'Retiro a caja fuerte',
+  fund_in: 'Entrada de fondo', expense: 'Pago a proveedor (efectivo)', safe_drop: 'Retiro a caja fuerte',
+  refund: 'Devolución',
 };
+
+export const REFUND_KINDS = { credit: 'Saldo a favor', adjustment: 'Ajuste de un cargo' };
 
 export const STATUSES = { pending: 'Pendiente', done: 'Confirmado', rejected: 'Rechazado' };
 

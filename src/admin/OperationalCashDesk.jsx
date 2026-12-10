@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import AdminDialog from './AdminDialog';
+import { AccountSearch, Receivables, RefundForm, Refunds, TodayCollections } from './CashPanels.jsx';
 import { ENTRY_TYPES, METHODS, STATUSES, createCashSender, money, shiftReportCsv } from './cashLedger.js';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
@@ -8,6 +9,15 @@ const sendCash = createCashSender(body => staffRequest('/cash', { method: 'POST'
 const dateTime = new Intl.DateTimeFormat('es-CO', { timeZone: 'America/Bogota', dateStyle: 'short', timeStyle: 'short' });
 const when = value => dateTime.format(new Date(value));
 const amountProps = { type: 'number', step: 1, max: 1000000000, inputMode: 'numeric', required: true };
+
+// La función base publicada aún dice «folio»; aquí se muestra el nombre actual.
+const SERVER_MESSAGES = {
+  'Folio no encontrado.': 'Cuenta de estadía no encontrada.',
+  'Ya existe un folio con esa referencia.': 'Ya existe una cuenta de estadía con esa referencia.',
+  'El folio ya está liquidado.': 'La cuenta de estadía ya está cerrada.',
+  'El folio solo puede liquidarse con saldo cero.': 'La cuenta solo puede cerrarse con saldo cero.',
+  'Administración debe decidir las salidas pendientes antes del cierre.': 'Administración debe decidir las salidas y devoluciones pendientes antes del cierre.',
+};
 
 function balanceText(balance) {
   if (balance === 0) return 'Saldo $ 0';
@@ -39,7 +49,7 @@ function useSubmit(onSaved, actorId) {
       await sendCash(body, actorId);
       onSaved(message);
     } catch (error) {
-      setStatus({ busy: false, error: error.message });
+      setStatus({ busy: false, error: SERVER_MESSAGES[error.message] || error.message });
     }
   }
   return { ...status, submit };
@@ -102,7 +112,7 @@ function PaymentForm({ folio, shiftId, example, actorId, onCancel, onSaved }) {
   }
 
   return (
-    <AdminDialog title={'Recibir dinero · ' + folio.reference} onCancel={() => !busy && onCancel()}>
+    <AdminDialog title={'Registrar cobro o abono · ' + folio.reference} onCancel={() => !busy && onCancel()}>
       <form className="mt-3" onSubmit={save}>
         {example && <p className="mb-2"><strong>Registro de EJEMPLO.</strong></p>}
         <p className="mb-2">{balanceText(folio.balance)}. Este formulario registra dinero ya recibido; no procesa cobros.</p>
@@ -164,20 +174,42 @@ function EntryTable({ label, entries }) {
   );
 }
 
-function FolioDetail({ id, version, shiftId, onForm, onPay, onClose }) {
+function RefundDialog({ actorId, onSaved, ...props }) {
+  const submitState = useSubmit(onSaved, actorId);
+  return <RefundForm {...props} submitState={submitState} />;
+}
+
+// Referencia estable: desplaza la vista solo cuando se abre la cuenta.
+const reveal = node => node?.scrollIntoView({ block: 'start' });
+
+function FolioDetail({ id, version, shiftId, intent, onIntent, onForm, example, actorId, onSaved, onClose }) {
   const resource = useStaffResource('/cash?folioId=' + id + '&v=' + version);
-  const { folio, entries } = resource.data || {};
+  const { folio, entries, payments = [] } = resource.data || {};
+  const refundable = payments.some(payment => payment.available > 0);
   return (
-    <section className="admin-panel" aria-label="Detalle del folio">
+    <section className="admin-panel" aria-label="Detalle de la cuenta de estadía" ref={reveal}>
       <div className="staff-controls">
-        <h2>{folio ? 'Folio ' + folio.reference + ' · ' + folio.label : 'Folio'}</h2>
+        <h2>{folio ? 'Cuenta de estadía ' + folio.reference + ' · ' + folio.label : 'Cuenta de estadía'}</h2>
         <button type="button" className="admin-btn staff-secondary" onClick={onClose}>Ocultar</button>
       </div>
-      {resource.loading && <p role="status">Cargando folio…</p>}
+      {resource.loading && <p role="status">Cargando cuenta…</p>}
       {resource.error && <p className="text-red" role="alert">{resource.error} <button className="admin-btn" onClick={resource.refresh}>Reintentar</button></p>}
       {folio && (
         <>
-          <p className="font-bold mt-2">{folio.settledAt ? 'Liquidado por ' + folio.settledName : balanceText(folio.balance)}</p>
+          <dl className="staff-card-times">
+            <div><dt>Cargo total:</dt><dd>{money(folio.charged)}</dd></div>
+            <div><dt>Abonado:</dt><dd>{money(folio.paid)}</dd></div>
+            <div><dt>Saldo:</dt><dd><strong>{balanceText(folio.balance)}</strong></dd></div>
+          </dl>
+          {folio.refunded > 0 && (
+            <p className="text-sm text-gray">
+              Ya se descontaron devoluciones confirmadas por {money(folio.refunded)} del abonado
+              {folio.adjusted > 0 && ', y ajustes por ' + money(folio.adjusted) + ' del cargo total'}.
+            </p>
+          )}
+          {folio.settledAt && <p className="font-bold mt-2">Cuenta cerrada por {folio.settledName}.</p>}
+          <button type="button" className="admin-btn staff-secondary mt-2" disabled={!shiftId || !refundable}
+            onClick={() => onIntent('refund')}>Solicitar devolución</button>
           {!folio.settledAt && (
             <div className="staff-controls mt-2">
               <button type="button" className="admin-btn staff-secondary" onClick={() => onForm({
@@ -188,18 +220,32 @@ function FolioDetail({ id, version, shiftId, onForm, onPay, onClose }) {
                 ],
                 body: values => ({ action: 'charge_add', folioId: folio.id, concept: values.concept, amount: Number(values.amount) }),
               })}>Agregar cargo</button>
-              <button type="button" className="admin-btn staff-secondary" disabled={!shiftId} onClick={() => onPay(folio)}>Recibir pago o anticipo</button>
+              <button type="button" className="admin-btn staff-secondary" disabled={!shiftId} onClick={() => onIntent('pay')}>Registrar cobro o abono</button>
               <button type="button" className="admin-btn staff-secondary" disabled={folio.balance !== 0} onClick={() => onForm({
-                title: 'Liquidar folio ' + folio.reference, action: 'Liquidar', success: 'Folio liquidado.',
-                intro: 'Un folio liquidado ya no admite cargos ni pagos.',
+                title: 'Cerrar cuenta ' + folio.reference, action: 'Cerrar cuenta', success: 'Cuenta de estadía cerrada.',
+                intro: 'Una cuenta cerrada ya no admite cargos ni cobros.',
                 body: () => ({ action: 'folio_settle', folioId: folio.id }),
-              })}>Liquidar folio</button>
+              })}>Cerrar cuenta</button>
             </div>
           )}
-          {!folio.settledAt && !shiftId && <p className="text-gray mt-2">Para recibir dinero necesitas un turno de caja a tu cargo.</p>}
-          <EntryTable label="Movimientos del folio" entries={entries} />
+          {!shiftId && <p className="text-gray mt-2">Para registrar cobros o devoluciones necesitas un turno de caja a tu cargo. Ábrelo con «Abrir turno» en el panel de Caja; si otra persona tiene el turno, pídele que lo cierre.</p>}
+          {shiftId && !refundable && <p className="text-gray mt-2">No hay cobros disponibles para devolver en esta cuenta.</p>}
+          {!folio.settledAt && folio.balance !== 0 && (
+            <p className="text-gray mt-2">
+              Para cerrar la cuenta el saldo debe ser cero: {folio.balance > 0 ? 'registra el cobro pendiente.' : 'agrega los cargos que falten o solicita la devolución del saldo a favor.'}
+            </p>
+          )}
+          <EntryTable label="Movimientos de la cuenta" entries={entries} />
         </>
       )}
+      {folio && shiftId && intent === 'pay' && !folio.settledAt && (
+        <PaymentForm folio={folio} shiftId={shiftId} example={example} actorId={actorId} onCancel={() => onIntent(null)} onSaved={onSaved} />
+      )}
+      {folio && shiftId && intent === 'pay' && folio.settledAt && <p className="text-red mt-2" role="alert">La cuenta está cerrada y no admite cobros.</p>}
+      {folio && shiftId && intent === 'refund' && refundable && (
+        <RefundDialog account={resource.data} shiftId={shiftId} example={example} actorId={actorId} onCancel={() => onIntent(null)} onSaved={onSaved} />
+      )}
+      {folio && intent === 'refund' && !refundable && <p className="text-red mt-2" role="alert">Esta cuenta no tiene cobros disponibles para devolver.</p>}
     </section>
   );
 }
@@ -240,8 +286,10 @@ function ShiftReport({ id, version, onClose }) {
 function Summary({ summary }) {
   const items = [
     ['Fondo inicial', summary.opening], ['Pagos en efectivo', summary.cashPayments], ['Entradas de fondo', summary.fundIn],
-    ['Egresos', summary.expenses], ['Retiros a caja fuerte', summary.safeDrops], ['Efectivo esperado', summary.expected],
+    ['Pagos a proveedores', summary.expenses], ['Retiros a caja fuerte', summary.safeDrops],
+    ['Devoluciones en efectivo', summary.cashRefunds ?? 0], ['Efectivo esperado', summary.expected],
     ['Tarjeta (fuera del efectivo)', summary.cardPayments], ['Transferencia o billetera (fuera del efectivo)', summary.transferPayments],
+    ['Devoluciones con tarjeta', summary.cardRefunds ?? 0], ['Devoluciones por transferencia', summary.transferRefunds ?? 0],
     ...(summary.counted === undefined ? [] : [['Efectivo contado', summary.counted], ['Diferencia', summary.difference]]),
   ];
   return (
@@ -255,7 +303,7 @@ export default function OperationalCashDesk({ user, fallback }) {
   const [version, setVersion] = useState(0);
   const resource = useStaffResource('/cash');
   const [dialog, setDialog] = useState(null);
-  const [folioId, setFolioId] = useState(null);
+  const [account, setAccount] = useState({ id: null, intent: null });
   const [reportId, setReportId] = useState(null);
   const [notice, setNotice] = useState('');
 
@@ -268,6 +316,7 @@ export default function OperationalCashDesk({ user, fallback }) {
   }
   function saved(message) {
     setDialog(null);
+    setAccount(value => ({ ...value, intent: null }));
     setNotice(message);
     refresh();
   }
@@ -308,10 +357,24 @@ export default function OperationalCashDesk({ user, fallback }) {
     { name: 'amount', label: 'Valor (COP)', min: 1, ...amountProps },
     { name: 'reason', label: 'Motivo', required: true, minLength: 5, maxLength: 200 },
   ];
-  const outflow = () => ({
-    title: 'Solicitar salida de efectivo', action: 'Enviar solicitud', success: 'Solicitud pendiente de Administración.',
-    fields: [{ name: 'kind', label: 'Tipo', options: { expense: 'Egreso (pago a proveedor)', safe_drop: 'Retiro a caja fuerte' } }, ...reasonFields],
-    body: values => ({ action: 'outflow_request', shiftId: current.id, kind: values.kind, amount: Number(values.amount), reason: values.reason }),
+  const supplier = () => ({
+    title: 'Pago a proveedor (solo efectivo)', action: 'Enviar solicitud', success: 'Pago a proveedor pendiente de Administración.',
+    intro: 'Registra un pago en efectivo de esta caja; no hace transferencias. El efectivo se descuenta cuando Administración confirma la entrega.',
+    fields: [
+      { name: 'supplier', label: 'Empresa o proveedor', required: true, minLength: 2, maxLength: 50 },
+      { name: 'voucher', label: 'Número de factura o comprobante', required: true, minLength: 1, maxLength: 30 },
+      { name: 'amount', label: 'Valor en efectivo (COP)', min: 1, ...amountProps },
+      { name: 'reason', label: 'Motivo', required: true, minLength: 5, maxLength: 80 },
+    ],
+    body: values => ({
+      action: 'outflow_request', shiftId: current.id, kind: 'expense', amount: Number(values.amount),
+      reason: 'Proveedor: ' + values.supplier + ' · Comprobante: ' + values.voucher + ' · Motivo: ' + values.reason,
+    }),
+  });
+  const safeDrop = () => ({
+    title: 'Retiro a caja fuerte', action: 'Enviar solicitud', success: 'Retiro pendiente de Administración.',
+    fields: reasonFields,
+    body: values => ({ action: 'outflow_request', shiftId: current.id, kind: 'safe_drop', amount: Number(values.amount), reason: values.reason }),
   });
   const fundIn = () => ({
     title: 'Registrar entrada de fondo', action: 'Registrar entrada', success: 'Entrada de fondo registrada.',
@@ -319,8 +382,8 @@ export default function OperationalCashDesk({ user, fallback }) {
     body: values => ({ action: 'fund_in', shiftId: current.id, amount: Number(values.amount), reason: values.reason }),
   });
   const newFolio = {
-    title: 'Abrir folio', action: 'Abrir folio', success: 'Folio abierto.',
-    intro: 'Ingresa la referencia de la reserva o estadía que vas a cobrar.',
+    title: 'Abrir cuenta de estadía', action: 'Abrir cuenta', success: 'Cuenta de estadía abierta.',
+    intro: 'Reúne alojamiento, consumos y pagos de una reserva.',
     fields: [
       { name: 'reference', label: 'Referencia de reserva o estadía', required: true, minLength: 2, maxLength: 60 },
       { name: 'label', label: 'Huésped o habitación', required: true, minLength: 2, maxLength: 80 },
@@ -336,11 +399,30 @@ export default function OperationalCashDesk({ user, fallback }) {
     body: values => ({ action: 'outflow_decide', id: request.id, approve, decisionNote: values.decisionNote }),
   });
 
+  const decideRefund = (refund, approve) => form({
+    title: approve ? 'Confirmar devolución' : 'Rechazar devolución',
+    action: approve ? 'Confirmar devolución' : 'Rechazar',
+    success: approve ? 'Devolución confirmada.' : 'Devolución rechazada.',
+    intro: money(refund.amount) + ' por ' + METHODS[refund.method] + ' · ' + refund.account + ' · ' + refund.reason
+      + (approve ? '. Confirma solo si el dinero ya se devolvió; este sistema no lo envía.' : ''),
+    fields: !approve ? [{ name: 'decisionNote', label: 'Motivo del rechazo', minLength: 5, maxLength: 200, required: true }]
+      : refund.method === 'cash' ? []
+        : [{ name: 'reference', label: 'Comprobante de la devolución (nunca el número de tarjeta)', minLength: 3, maxLength: 60, required: true }],
+    body: values => ({ action: 'refund_decide', id: refund.id, approve, reference: values.reference, decisionNote: values.decisionNote }),
+  });
+  const openAccount = (id, intent = null) => { setNotice(''); setAccount({ id, intent }); };
+  // Cuentas elegibles: las recientes más todas las que deben, aunque sean antiguas.
+  const choices = new Map([...data.receivables.accounts, ...data.folios].map(item => [item.id, item]));
+  const pickAccount = intent => {
+    setNotice('');
+    setDialog({ pick: intent });
+  };
+
   return (
     <>
       {example && (
         <p className="admin-panel" role="note">
-          <strong>MODO EJEMPLO.</strong> Los turnos, folios y movimientos de esta caja quedan identificados como datos de prueba.
+          <strong>MODO EJEMPLO.</strong> Los turnos, cuentas de estadía y movimientos de esta caja quedan identificados como datos de prueba.
         </p>
       )}
       <section className="admin-panel">
@@ -351,22 +433,39 @@ export default function OperationalCashDesk({ user, fallback }) {
         <p className="text-green mt-2" role="status">{notice}</p>
         {current && <p>A cargo de {current.openedName} desde {when(current.openedAt)} · fecha operativa {current.businessDate}</p>}
         {current && !canOperate && <p className="text-gray mt-2">Podrás abrir tu turno cuando se cierre el actual.</p>}
-        {canOperate && <Summary summary={current.summary} />}
+        {!canOperate && <p className="text-gray mt-2">Puedes consultar y abrir cuentas sin turno. El turno solo se necesita para mover dinero: cobros, pagos a proveedor y devoluciones.{!current && ' Pulsa «Abrir turno» para activar esos botones.'}</p>}
         <div className="staff-controls mt-2">
           {!current && <button type="button" className="admin-btn admin-btn-primary staff-action" onClick={() => form(openShift)}>Abrir turno</button>}
-          <button type="button" className="admin-btn staff-secondary" onClick={() => form(newFolio)}>Abrir folio</button>
-          {canOperate && (
-            <>
-              <button type="button" className="admin-btn staff-secondary" onClick={() => form(outflow())}>Solicitar salida</button>
+          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => pickAccount('pay')}>Registrar cobro o abono</button>
+          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => form(supplier())}>Pago a proveedor (efectivo)</button>
+          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => pickAccount('refund')}>Solicitar devolución</button>
+          <button type="button" className="admin-btn staff-secondary" onClick={() => form(newFolio)}>Abrir cuenta de estadía</button>
+        </div>
+        {canOperate && (
+          <>
+            <h3 className="mt-3">Efectivo del turno</h3>
+            <p className="text-sm text-gray">El fondo inicial es el efectivo con el que abrió la caja; no es un cobro.</p>
+            <Summary summary={current.summary} />
+            <div className="staff-controls mt-2">
+              <button type="button" className="admin-btn staff-secondary" onClick={() => form(safeDrop())}>Retiro a caja fuerte</button>
               {isAdmin && <button type="button" className="admin-btn staff-secondary" onClick={() => form(fundIn())}>Entrada de fondo</button>}
               <button type="button" className="admin-btn staff-secondary" onClick={() => form(closeShift())}>Cerrar turno</button>
-            </>
-          )}
-        </div>
+            </div>
+            {current.summary.pending > 0 && <p className="text-gray mt-2">Hay {current.summary.pending} solicitudes pendientes. Administración debe decidirlas antes del cierre.</p>}
+          </>
+        )}
       </section>
 
+      {account.id && <FolioDetail key={account.id} id={account.id} version={version} shiftId={canOperate ? current.id : null}
+        intent={account.intent} onIntent={intent => openAccount(account.id, intent)} onForm={form} example={example}
+        actorId={user.id} onSaved={saved} onClose={() => setAccount({ id: null, intent: null })} />}
+
+      <TodayCollections today={data.today} isAdmin={isAdmin} onOpen={openAccount} />
+      <Receivables receivables={data.receivables} onOpen={openAccount} />
+      <Refunds refunds={data.refunds} isAdmin={isAdmin} onDecide={decideRefund} />
+
       <section className="admin-panel">
-        <h2>Salidas de efectivo</h2>
+        <h2>Pagos a proveedor y retiros en efectivo</h2>
         {data.requests.length === 0 && <p className="text-gray mt-2">No hay solicitudes.</p>}
         <ul className="staff-grid">
           {data.requests.map(request => (
@@ -389,22 +488,20 @@ export default function OperationalCashDesk({ user, fallback }) {
       </section>
 
       <section className="admin-panel">
-        <h2>Folios</h2>
-        <p className="text-sm text-gray">Primero los abiertos; se muestran hasta 100.</p>
-        {data.folios.length === 0 && <p className="text-gray mt-2">No hay folios.</p>}
-        <ul className="staff-grid">
-          {data.folios.map(folio => (
+        <h2>Cuentas de estadía</h2>
+        <p className="text-sm text-gray">Reúne alojamiento, consumos y pagos de una reserva. Sin búsqueda se sugieren hasta 100, primero las abiertas.</p>
+        <AccountSearch id="cash-account-search" version={version} suggestions={data.folios}>
+          {folio => (
             <li className="staff-card" key={folio.id}>
               <h3>{folio.reference} · {folio.label}</h3>
-              <p>{folio.settledAt ? 'Liquidado' : balanceText(folio.balance)}</p>
-              <button type="button" className="admin-btn staff-secondary mt-2" aria-label={'Ver folio ' + folio.reference}
-                onClick={() => setFolioId(folio.id)}>Ver folio</button>
+              <p>Cargo total {money(folio.charged)} · Abonado {money(folio.paid)}</p>
+              <p>{folio.settledAt ? 'Cerrada' : balanceText(folio.balance)}</p>
+              <button type="button" className="admin-btn staff-secondary mt-2" aria-label={'Ver cuenta ' + folio.reference}
+                onClick={() => openAccount(folio.id)}>Ver cuenta</button>
             </li>
-          ))}
-        </ul>
+          )}
+        </AccountSearch>
       </section>
-      {folioId && <FolioDetail key={folioId} id={folioId} version={version} shiftId={canOperate ? current.id : null}
-        onForm={form} onPay={folio => { setNotice(''); setDialog({ folio }); }} onClose={() => setFolioId(null)} />}
 
       <section className="admin-panel">
         <h2>{isAdmin ? 'Historial de turnos' : 'Mis turnos de caja'}</h2>
@@ -425,7 +522,24 @@ export default function OperationalCashDesk({ user, fallback }) {
       {reportId && <ShiftReport key={reportId} id={reportId} version={version} onClose={() => setReportId(null)} />}
 
       {dialog?.config && <CashForm config={dialog.config} example={example} actorId={user.id} onCancel={() => setDialog(null)} onSaved={saved} />}
-      {dialog?.folio && <PaymentForm folio={dialog.folio} shiftId={current?.id} example={example} actorId={user.id} onCancel={() => setDialog(null)} onSaved={saved} />}
+      {dialog?.pick && (
+        <AdminDialog title={dialog.pick === 'pay' ? 'Registrar cobro o abono' : 'Solicitar devolución'} onCancel={() => setDialog(null)}>
+          <p className="mt-3 mb-2">Elige la cuenta de estadía{dialog.pick === 'refund' && ' donde se recibió el dinero'}.</p>
+          <AccountSearch id="cash-pick-search" version={version} suggestions={[...choices.values()]} openOnly={dialog.pick === 'pay'}>
+            {item => (
+              <li key={item.id}>
+                <button type="button" className="admin-btn staff-secondary"
+                  onClick={() => { setDialog(null); openAccount(item.id, dialog.pick); }}>
+                  {item.reference} · {item.label} · {item.settledAt ? 'Cerrada' : balanceText(item.balance)}
+                </button>
+              </li>
+            )}
+          </AccountSearch>
+          <div className="admin-dialog-actions">
+            <button type="button" className="admin-btn staff-secondary" onClick={() => setDialog(null)}>Cerrar</button>
+          </div>
+        </AdminDialog>
+      )}
     </>
   );
 }
