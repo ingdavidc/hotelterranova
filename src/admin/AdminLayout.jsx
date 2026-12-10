@@ -1,14 +1,17 @@
-import { Fragment, useState } from 'react';
+import { Fragment, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag,
   LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList,
-  UserRoundCog, CalendarDays, History, UserRound,
+  UserRoundCog, CalendarDays, History, UserRound, Menu, X,
 } from 'lucide-react';
 import {
-  PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, navigationFor, resolveProfile, saveProfile,
+  MODULES, PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, moduleForPath, navigationFor, resolveProfile, saveProfile,
 } from './roles.js';
 import './admin.css';
+import './operations.css';
+
+const GROUP_LABELS = { admin: 'Administración', operation: 'Operación', team: 'Equipo' };
 
 const ICONS = {
   dashboard: LayoutDashboard, rooms: BedDouble, inventory: ShoppingBag, website: Globe,
@@ -40,10 +43,21 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
   // Protección de URLs directas, recarga y atrás: fuera del perfil → inicio del perfil.
   const allowed = canAccess(profile, pathname, { managed });
+  const module = MODULES[moduleForPath(pathname)];
+
+  // Menú móvil: queda abierto solo en la ruta donde se abrió.
+  const [menuPath, setMenuPath] = useState(null);
+  const menuOpen = menuPath === pathname;
+  const menuButton = useRef(null);
+  const closeMenuOnEscape = (event) => {
+    if (event.key !== 'Escape' || !menuOpen) return;
+    setMenuPath(null);
+    menuButton.current?.focus();
+  };
 
   return (
     <div className="admin-container">
-      <aside className="admin-sidebar">
+      <aside className={`admin-sidebar ${menuOpen ? 'is-open' : ''}`} onKeyDown={closeMenuOnEscape}>
         <div className="admin-brand">
           <Hotel size={24} className="admin-brand-icon" aria-hidden="true" />
           <div>
@@ -51,7 +65,21 @@ export default function AdminLayout({ user, signOut, signOutError }) {
           </div>
         </div>
 
-        <nav className="admin-nav" aria-label="Gestión hotelera">
+        <button
+          type="button"
+          ref={menuButton}
+          className="admin-menu-toggle"
+          aria-expanded={menuOpen}
+          aria-controls="admin-nav"
+          onClick={() => setMenuPath(menuOpen ? null : pathname)}
+        >
+          {menuOpen ? <X size={20} aria-hidden="true" /> : <Menu size={20} aria-hidden="true" />}
+          <span>Menú</span>
+        </button>
+
+        <nav id="admin-nav" className="admin-nav" aria-label="Gestión hotelera" onClick={(event) => {
+          if (event.target.closest('a')) setMenuPath(null);
+        }}>
           {navigationFor(profile, { managed }).map((section) => (
             <Fragment key={section.title ?? 'main'}>
               {section.title && <p className="admin-nav-title">{section.title}</p>}
@@ -70,7 +98,7 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
         <div className="admin-sidebar-footer">
           <Link className="admin-logout-btn" to="/">
-            <LogOut size={20} />
+            <LogOut size={20} aria-hidden="true" />
             <span>Sitio web</span>
           </Link>
         </div>
@@ -78,7 +106,10 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
       <main className="admin-main">
         <header className="admin-header">
-          <h1 className="admin-page-title">Sistema de Gestión</h1>
+          <div>
+            {module && <p className="admin-eyebrow">{GROUP_LABELS[module.group]}</p>}
+            <h1 className="admin-page-title">{module?.label ?? 'Sistema de Gestión'}</h1>
+          </div>
           <div className="admin-user-info">
             {managed ? (
               <div className="staff-session-info">

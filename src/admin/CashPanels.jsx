@@ -52,14 +52,14 @@ export function TodayCollections({ today, isAdmin, onOpen }) {
     <section className="admin-panel" aria-label="Cobros del día">
       <h2>Cobros del día · {isAdmin ? 'todos los turnos' : 'mis turnos'}</h2>
       <p className="text-sm text-gray">{today.date}, hora de Bogotá. No incluye el fondo inicial de la caja.</p>
-      <dl className="staff-card-times">
+      <dl className="cash-breakdown">
         <div><dt>Total cobrado:</dt><dd><strong>{money(today.total)}</strong></dd></div>
         {Object.entries(METHODS).map(([key, label]) => <div key={key}><dt>{label}:</dt><dd>{money(today[key])}</dd></div>)}
         <div><dt>Devoluciones confirmadas hoy:</dt><dd>{money(today.refunded)}</dd></div>
       </dl>
       {today.entries.length === 0 ? <p className="text-gray mt-2">Hoy no hay cobros ni devoluciones.</p> : (
         <div className="admin-table-scroll mt-2" role="region" aria-label="Movimientos de hoy" tabIndex={0}>
-          <table className="admin-table">
+          <table className="admin-table cash-table">
             <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Cuenta de estadía</th><th>Medio</th><th>Valor</th><th>Registró</th></tr></thead>
             <tbody>
               {today.entries.map(entry => (
@@ -88,7 +88,7 @@ export function Receivables({ receivables, onOpen }) {
   return (
     <section className="admin-panel" aria-label="Saldos pendientes del hotel">
       <h2>Saldos pendientes del hotel</h2>
-      <p className="font-bold">{money(total)} por cobrar en {count} {count === 1 ? 'cuenta' : 'cuentas'}</p>
+      <p className="cash-total">{money(total)} por cobrar en {count} {count === 1 ? 'cuenta' : 'cuentas'}</p>
       <p className="text-sm text-gray">Todas las cuentas de estadía abiertas con saldo, sin importar el turno.</p>
       {count === 0 && <p className="text-gray mt-2">No hay saldos pendientes.</p>}
       <ul className="staff-grid">

@@ -156,7 +156,7 @@ function EntryTable({ label, entries }) {
   if (!entries.length) return <p className="text-gray mt-2">Sin movimientos.</p>;
   return (
     <div className="admin-table-scroll mt-2" role="region" aria-label={label} tabIndex={0}>
-      <table className="admin-table">
+      <table className="admin-table cash-table">
         <thead><tr><th>Fecha y hora</th><th>Tipo</th><th>Detalle</th><th>Medio</th><th>Valor</th><th>Registró</th></tr></thead>
         <tbody>
           {entries.map(entry => (
@@ -285,18 +285,33 @@ function ShiftReport({ id, version, onClose }) {
 }
 
 function Summary({ summary }) {
-  const items = [
-    ['Fondo inicial', summary.opening], ['Pagos en efectivo', summary.cashPayments], ['Entradas de fondo', summary.fundIn],
-    ['Pagos a proveedores', summary.expenses], ['Retiros a caja fuerte', summary.safeDrops],
-    ['Devoluciones en efectivo', summary.cashRefunds ?? 0], ['Efectivo esperado', summary.expected],
-    ['Tarjeta (fuera del efectivo)', summary.cardPayments], ['Transferencia o billetera (fuera del efectivo)', summary.transferPayments],
-    ['Devoluciones con tarjeta', summary.cardRefunds ?? 0], ['Devoluciones por transferencia', summary.transferRefunds ?? 0],
-    ...(summary.counted === undefined ? [] : [['Efectivo contado', summary.counted], ['Diferencia', summary.difference]]),
+  const groups = [
+    ['Efectivo', [
+      ['Fondo inicial', summary.opening], ['Pagos en efectivo', summary.cashPayments], ['Entradas de fondo', summary.fundIn],
+      ['Pagos a proveedores', summary.expenses], ['Retiros a caja fuerte', summary.safeDrops],
+      ['Devoluciones en efectivo', summary.cashRefunds ?? 0], ['Efectivo esperado', summary.expected],
+      ...(summary.counted === undefined ? [] : [['Efectivo contado', summary.counted], ['Diferencia', summary.difference]]),
+    ]],
+    ['Medios electrónicos (fuera del efectivo)', [
+      ['Tarjeta', summary.cardPayments], ['Transferencia o billetera', summary.transferPayments],
+      ['Devoluciones con tarjeta', summary.cardRefunds ?? 0], ['Devoluciones por transferencia', summary.transferRefunds ?? 0],
+    ]],
   ];
   return (
-    <dl className="staff-card-times">
-      {items.map(([label, value]) => <div key={label}><dt>{label}:</dt><dd>{money(value)}</dd></div>)}
-    </dl>
+    <div className="cash-summary">
+      {groups.map(([title, items]) => (
+        <div className="cash-group" key={title}>
+          <h4>{title}</h4>
+          <dl className="cash-lines">
+            {items.map(([label, value]) => (
+              <div key={label} className={label === 'Efectivo esperado' ? 'is-key' : undefined}>
+                <dt>{label}:</dt><dd>{money(value)}</dd>
+              </div>
+            ))}
+          </dl>
+        </div>
+      ))}
+    </div>
   );
 }
 
@@ -427,10 +442,27 @@ export default function OperationalCashDesk({ user, fallback }) {
   return (
     <>
       {example && (
-        <p className="admin-panel" role="note">
+        <p className="mode-note" role="note">
           <strong>MODO EJEMPLO.</strong> Los turnos, cuentas de estadía y movimientos de esta caja quedan identificados como datos de prueba.
         </p>
       )}
+      <dl className="metric-grid cash-metrics" aria-label="Cifras de caja">
+        <div className="metric">
+          <dt>Efectivo esperado</dt>
+          <dd>{canOperate ? money(current.summary.expected) : '—'}</dd>
+          <dd className="metric-note">{canOperate ? 'Del turno abierto.' : current ? 'El turno está a cargo de otra persona.' : 'Sin turno abierto.'}</dd>
+        </div>
+        <div className="metric tone-available">
+          <dt>Total cobrado hoy</dt>
+          <dd>{money(data.today.total)}</dd>
+          <dd className="metric-note">Todos los medios · {isAdmin ? 'todos los turnos' : 'mis turnos'}.</dd>
+        </div>
+        <div className="metric tone-dirty">
+          <dt>Saldo pendiente</dt>
+          <dd>{money(data.receivables.total)}</dd>
+          <dd className="metric-note">Por cobrar en {data.receivables.count} {data.receivables.count === 1 ? 'cuenta' : 'cuentas'}.</dd>
+        </div>
+      </dl>
       <section className="admin-panel">
         <div className="staff-controls">
           <h2>{current ? 'Caja abierta' : 'Caja sin turno'}</h2>
@@ -440,9 +472,9 @@ export default function OperationalCashDesk({ user, fallback }) {
         {current && <p>A cargo de {current.openedName} desde {when(current.openedAt)} · fecha operativa {current.businessDate}</p>}
         {current && !canOperate && <p className="text-gray mt-2">Podrás abrir tu turno cuando se cierre el actual.</p>}
         {!canOperate && <p className="text-gray mt-2">Puedes consultar y abrir cuentas sin turno. El turno solo se necesita para mover dinero: cobros, pagos a proveedor y devoluciones.{!current && ' Pulsa «Abrir turno» para activar esos botones.'}</p>}
-        <div className="staff-controls mt-2">
-          {!current && <button type="button" className="admin-btn admin-btn-primary staff-action" onClick={() => form(openShift)}>Abrir turno</button>}
-          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => pickAccount('pay')}>Registrar cobro o abono</button>
+        <div className="cash-actions">
+          {!current && <button type="button" className="admin-btn admin-btn-primary" onClick={() => form(openShift)}>Abrir turno</button>}
+          <button type="button" className={`admin-btn ${canOperate ? 'admin-btn-primary' : 'staff-secondary'}`} disabled={!canOperate} onClick={() => pickAccount('pay')}>Registrar cobro o abono</button>
           <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => form(supplier())}>Pago a proveedor (efectivo)</button>
           <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => pickAccount('refund')}>Solicitar devolución</button>
           <button type="button" className="admin-btn staff-secondary" onClick={() => form(newFolio)}>Abrir cuenta de estadía</button>
@@ -452,10 +484,13 @@ export default function OperationalCashDesk({ user, fallback }) {
             <h3 className="mt-3">Efectivo del turno</h3>
             <p className="text-sm text-gray">El fondo inicial es el efectivo con el que abrió la caja; no es un cobro.</p>
             <Summary summary={current.summary} />
-            <div className="staff-controls mt-2">
+            <div className="cash-actions">
               <button type="button" className="admin-btn staff-secondary" onClick={() => form(safeDrop())}>Retiro a caja fuerte</button>
               {isAdmin && <button type="button" className="admin-btn staff-secondary" onClick={() => form(fundIn())}>Entrada de fondo</button>}
-              <button type="button" className="admin-btn staff-secondary" onClick={() => form(closeShift())}>Cerrar turno</button>
+            </div>
+            <div className="cash-close">
+              <p className="text-sm text-gray">Cierre del turno: cuenta el efectivo y registra el arqueo.</p>
+              <button type="button" className="admin-btn admin-btn-close" onClick={() => form(closeShift())}>Cerrar turno</button>
             </div>
             {current.summary.pending > 0 && <p className="text-gray mt-2">Hay {current.summary.pending} solicitudes pendientes. Administración debe decidirlas antes del cierre.</p>}
           </>

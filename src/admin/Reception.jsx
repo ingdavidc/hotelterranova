@@ -554,12 +554,16 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
       <div className="no-print">
         {view === 'arrivals' && <div className="admin-panel">
           <div className="admin-panel-header">
-            <h2>Llegadas</h2>
-            <Link className="admin-text-link text-sm" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
+            <h2>Registro de ingreso</h2>
+            <Link className="admin-btn admin-link-btn" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
           </div>
-          <form className="admin-form" onSubmit={handleCheckIn}>
+          <form className="admin-form arrival-form" onSubmit={handleCheckIn}>
+            <div className="arrival-main">
+            <section className="form-block">
+            <h3>Habitación y fechas</h3>
+            <div className="field-grid">
             {live && (
-              <div className="form-group">
+              <div className="form-group field-wide">
                 <label htmlFor="checkin-reservation">Tipo de llegada</label>
                 <select id="checkin-reservation" className="admin-input" value={reservationId}
                   onChange={e => { setReservationId(e.target.value); setGuestName(findReservation(e.target.value)?.guestName ?? ''); }}>
@@ -571,7 +575,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               </div>
             )}
             {reservation ? (
-              <p className="mb-3">Hab. <strong>{reservation.roomCode}</strong> · salida prevista {reservation.checkOut} · reservada para {reservation.guests} persona(s)</p>
+              <p className="mb-3 field-wide">Hab. <strong>{reservation.roomCode}</strong> · salida prevista {reservation.checkOut} · reservada para {reservation.guests} persona(s)</p>
             ) : <>
             <div className="form-group">
               <label htmlFor="checkin-room">Habitación disponible (limpia)</label>
@@ -601,18 +605,20 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               />
             </div>
             </>}
+            </div>
+            </section>
 
             {/* DATOS TRA (MINCIT) Y CONTACTO */}
-            <div className="bg-gray-100 p-3 rounded mt-3 mb-3 border border-gray-200" style={{backgroundColor: '#f8f9fa'}}>
-              <h4 className="text-sm mb-2" style={{color: '#2f3640', fontWeight: 'bold'}}>Datos de Registro (MinCIT - TRA)</h4>
-              
-              <div className="form-group mb-2">
+            <section className="form-block">
+              <h3>Datos de Registro (MinCIT - TRA)</h3>
+
+              <div className="form-group">
                 <label htmlFor="checkin-guest">Nombres y apellidos del titular</label>
                 <input id="checkin-guest" type="text" className="admin-input" value={guestName} onChange={(e) => setGuestName(e.target.value)} required placeholder="Ej. Carlos Martínez" />
               </div>
 
-              <div className="flex gap-2 mb-2">
-                <div className="form-group" style={{flex: 1}}>
+              <div className="field-grid">
+                <div className="form-group">
                   <label htmlFor="checkin-id-type">Tipo de documento</label>
                   <select id="checkin-id-type" className="admin-select" value={guestIdType} onChange={e=>setGuestIdType(e.target.value)}>
                     <option value="CC">Cédula de Ciudadanía</option>
@@ -621,18 +627,15 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     <option value="PEP">Permiso Especial de Permanencia</option>
                   </select>
                 </div>
-                <div className="form-group" style={{flex: 2}}>
+                <div className="form-group">
                   <label htmlFor="checkin-id">Número de documento</label>
                   <input id="checkin-id" type="text" className="admin-input" required value={guestIdNumber} onChange={e=>setGuestIdNumber(e.target.value)} />
                 </div>
-              </div>
-
-              <div className="flex gap-2 mb-2">
-                <div className="form-group" style={{flex: 1}}>
+                <div className="form-group">
                   <label htmlFor="checkin-origin">País o ciudad de procedencia</label>
                   <input id="checkin-origin" type="text" className="admin-input" placeholder="Ej. Colombia, Bogotá" required value={guestOrigin} onChange={e=>setGuestOrigin(e.target.value)} />
                 </div>
-                <div className="form-group" style={{flex: 1}}>
+                <div className="form-group">
                   <label htmlFor="checkin-purpose">Motivo del viaje</label>
                   <select id="checkin-purpose" className="admin-select" value={guestTravelReason} onChange={e=>setGuestTravelReason(e.target.value)}>
                     <option value="Turismo">Turismo / Ocio</option>
@@ -645,8 +648,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               </div>
 
               {/* WHATSAPP DEL HUÉSPED */}
-              <div className="flex gap-2 mb-2">
-                <div className="form-group" style={{flex: 1}}>
+              <div className="phone-grid">
+                <div className="form-group">
                   <label htmlFor="checkin-country-code">Cód. país</label>
                   <input 
                     id="checkin-country-code"
@@ -670,30 +673,30 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     <option value="+593">Ecuador (+593)</option>
                   </datalist>
                 </div>
-                <div className="form-group" style={{flex: 2}}>
+                <div className="form-group">
                   <label htmlFor="checkin-phone">Número de WhatsApp</label>
                   <input id="checkin-phone" type="tel" className="admin-input" required placeholder="Ej. 3001234567" value={guestPhone} onChange={e=>setGuestPhone(e.target.value)} />
                 </div>
               </div>
+            </section>
 
               {/* SECCIÓN ACOMPAÑANTES */}
-              <div style={{marginTop: '15px', borderTop: '1px solid #dcdde1', paddingTop: '10px'}}>
-                <div style={{display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '10px'}}>
-                  <label style={{fontWeight: 'bold', fontSize: '0.85rem'}}>Acompañantes</label>
-                  <button 
-                    type="button" 
-                    className="admin-btn" 
-                    style={{padding: '5px 10px', fontSize: '0.8rem', display: 'flex', gap: '5px', alignItems: 'center'}}
+              <section className="form-block">
+                <div className="block-heading">
+                  <h3>Acompañantes</h3>
+                  <button
+                    type="button"
+                    className="admin-btn staff-secondary"
                     onClick={() => setCompanions([...companions, {name: '', idType: 'CC', idNumber: ''}])}
                   >
-                    <Plus size={14}/> Añadir Acompañante
+                    <Plus size={14} aria-hidden="true"/> Añadir Acompañante
                   </button>
                 </div>
-                
+
                 {companions.map((comp, index) => (
-                  <div key={index} className="flex gap-2 mb-2 items-center" style={{backgroundColor: '#fff', padding: '10px', borderRadius: '4px', border: '1px solid #e1e1e1'}}>
-                    <div className="form-group" style={{flex: 2, marginBottom: 0}}>
-                      <input type="text" className="admin-input" placeholder="Nombres" value={comp.name} required
+                  <div key={index} className="companion-row">
+                    <div>
+                      <input type="text" className="admin-input" placeholder="Nombres" aria-label={`Nombres del acompañante ${index + 1}`} value={comp.name} required
                         onChange={e => {
                           const newComps = [...companions];
                           newComps[index].name = e.target.value;
@@ -701,8 +704,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         }} 
                       />
                     </div>
-                    <div className="form-group" style={{flex: 1, marginBottom: 0}}>
-                      <select className="admin-select" value={comp.idType}
+                    <div>
+                      <select className="admin-select" aria-label={`Tipo de documento del acompañante ${index + 1}`} value={comp.idType}
                         onChange={e => {
                           const newComps = [...companions];
                           newComps[index].idType = e.target.value;
@@ -714,8 +717,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         <option value="TI">TI</option>
                       </select>
                     </div>
-                    <div className="form-group" style={{flex: 1.5, marginBottom: 0}}>
-                      <input type="text" className="admin-input" placeholder="Documento" value={comp.idNumber} required
+                    <div>
+                      <input type="text" className="admin-input" placeholder="Documento" aria-label={`Documento del acompañante ${index + 1}`} value={comp.idNumber} required
                         onChange={e => {
                           const newComps = [...companions];
                           newComps[index].idNumber = e.target.value;
@@ -723,32 +726,38 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         }} 
                       />
                     </div>
-                    <button type="button" style={{color: '#c23616', background: 'none', border: 'none', cursor: 'pointer', padding: '5px'}}
+                    <button type="button" className="icon-btn" aria-label={`Quitar acompañante ${index + 1}`}
                       onClick={() => setCompanions(companions.filter((_, i) => i !== index))}>
-                      ✖
+                      <X size={18} aria-hidden="true" />
                     </button>
                   </div>
                 ))}
-              </div>
-            </div>
+              </section>
 
             {/* SECCIÓN INVENTARIO */}
-            <div className="bg-gray-100 p-3 rounded mt-3 mb-3 border border-gray-200" style={{backgroundColor: '#f8f9fa'}}>
-              <h4 className="text-sm mb-2" style={{color: '#7f8fa6'}}>Inventario Entregado</h4>
-              <div className="flex items-center gap-4 text-sm flex-wrap">
-                <label className="flex items-center gap-1"><input type="checkbox" checked={invTV} onChange={e=>setInvTV(e.target.checked)}/> Control TV</label>
-                <label className="flex items-center gap-1"><input type="checkbox" checked={invAC} onChange={e=>setInvAC(e.target.checked)}/> Control Aire</label>
-                <label className="flex items-center gap-1">Llaves: <input type="number" min="0" max="5" value={invKeys} onChange={e=>setInvKeys(e.target.value)} style={{width:'40px'}}/></label>
+            <section className="form-block">
+              <h3>Inventario Entregado</h3>
+              <div className="delivery-row">
+                <label><input type="checkbox" checked={invTV} onChange={e=>setInvTV(e.target.checked)}/> Control TV</label>
+                <label><input type="checkbox" checked={invAC} onChange={e=>setInvAC(e.target.checked)}/> Control Aire</label>
+                <label>Llaves: <input type="number" min="0" max="5" value={invKeys} onChange={e=>setInvKeys(e.target.value)}/></label>
               </div>
-              <div className="mt-2 text-sm">
-                <label>Otros:</label>
-                <input type="text" className="admin-input p-1" style={{height:'30px', fontSize:'0.8rem'}} placeholder="Ej. Secador..." value={invOther} onChange={e=>setInvOther(e.target.value)} />
+              <div className="form-group">
+                <label htmlFor="checkin-other">Otros:</label>
+                <input id="checkin-other" type="text" className="admin-input" placeholder="Ej. Secador..." value={invOther} onChange={e=>setInvOther(e.target.value)} />
               </div>
+            </section>
             </div>
 
-            <hr className="my-4 border-t border-gray-200" style={{ margin: '20px 0', borderColor: '#f1f2f6'}} />
-
             {/* COBRO HOSPEDAJE */}
+            <section className="arrival-payment" aria-label="Pago y resumen">
+            <h3>Pago y resumen</h3>
+            <dl className="arrival-summary">
+              <div><dt>Habitación</dt><dd>{reservation?.roomCode ?? availableRooms.find(r => String(r.id) === selectedRoom)?.code ?? (selectedRoom || 'Sin elegir')}</dd></div>
+              <div><dt>Salida prevista</dt><dd>{(reservation ? reservation.checkOut : checkoutDate) || 'Sin fecha'}</dd></div>
+              <div><dt>Titular</dt><dd>{guestName || 'Sin nombre'}</dd></div>
+              <div><dt>Acompañantes</dt><dd>{companions.length}</dd></div>
+            </dl>
             <div className="form-group">
               <label htmlFor="checkin-amount">Monto del hospedaje</label>
               <input 
@@ -800,46 +809,46 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             )}
 
             {checkinError && <p role="alert" className="text-sm mt-2 text-red">{checkinError}</p>}
-            <button type="submit" className="admin-btn admin-btn-primary" style={{marginTop: '15px'}} disabled={busy}>Registrar Ingreso (Check-In)</button>
+            <button type="submit" className="admin-btn admin-btn-primary" disabled={busy}>Registrar Ingreso (Check-In)</button>
+            </section>
           </form>
         </div>}
 
         {view === 'departures' && <div className="admin-panel">
           <div className="admin-panel-header">
-            <h2>Estadías y salidas</h2>
-            <Link className="admin-text-link text-sm" to={MODULES.arrivals.path}>Nueva llegada</Link>
+            <h2>Habitaciones ocupadas ({occupiedRooms.length})</h2>
+            <Link className="admin-btn admin-link-btn" to={MODULES.arrivals.path}>Nueva llegada</Link>
           </div>
-          <div className="checkout-list">
+          <div className={occupiedRooms.length ? 'stay-list' : undefined}>
             {occupiedRooms.length === 0 ? (
               <p className="text-muted">No hay habitaciones ocupadas en este momento.</p>
             ) : (
               occupiedRooms.map(room => (
-                <div key={room.id} className="checkout-card" style={{ flexDirection: 'column', alignItems: 'flex-start' }}>
-                  <div className="checkout-info" style={{ width: '100%', display: 'flex', justifyContent: 'space-between', marginBottom: '15px' }}>
+                <div key={room.id} className="stay-card">
+                  <div className="stay-head">
                     <div>
-                      <h4>Hab. {room.id} - {room.guest}</h4>
+                      <h3>Hab. {room.id} - {room.guest}</h3>
                       <p>Salida: {room.checkout}</p>
-                      <p style={{fontSize: '0.8rem', color: '#166534', marginTop: '5px'}}>
+                      <p className="stay-wifi">
                         {room.wifiPin ? `PIN WiFi: ${room.wifiPin}` : 'Sin ficha de ingreso: datos, inventario y PIN no entregados.'}
                       </p>
                       {!live && room.extras && room.extras.length > 0 && (
-                        <p style={{fontSize: '0.8rem', color: '#c23616', fontWeight: 'bold'}}>{pendingExtras(room).length} Consumos Pendientes</p>
+                        <p className="stay-pending">{pendingExtras(room).length} Consumos Pendientes</p>
                       )}
                     </div>
-                    <div style={{ textAlign: 'right' }}>
+                    <div className="stay-money">
                       {live ? <>
-                        <p style={{ fontWeight: 'bold' }}>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</p>
+                        <strong>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</strong>
                         <Link className="admin-text-link text-sm" to={`/admin/cash?cuenta=${room.account.id}`}>Cuenta {room.account.reference}</Link>
-                      </> : <p style={{ fontWeight: 'bold' }}>Hospedaje: {accommodationPaid(room).toLocaleString()}</p>}
-                      <p style={{ fontSize: '0.8rem' }}>{room.paymentMethod}</p>
+                      </> : <strong>Hospedaje: {accommodationPaid(room).toLocaleString()}</strong>}
+                      <p>{room.paymentMethod}</p>
                     </div>
                   </div>
                   {live && room.record && <GuestRecord record={room.record} />}
                   
-                  <div style={{ display: 'flex', gap: '5px', width: '100%', flexWrap: 'wrap' }}>
-                    <button 
+                  <div className="stay-actions">
+                    <button
                       className="admin-btn"
-                      style={{ flex: '1 1 45%', backgroundColor: '#f1f2f6', color: '#2f3640', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px' }}
                       onClick={() => printVoucher(room)}
                     >
                       <Printer size={14} /> Imprimir
@@ -848,8 +857,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       href={room.guestDetails?.phone ? `https://wa.me/${room.guestDetails.phoneCode.replace('+', '')}${room.guestDetails.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
                       target="_blank"
                       rel="noreferrer"
-                      className="admin-btn"
-                      style={{ flex: '1 1 45%', backgroundColor: '#166534', color: '#fff', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', textDecoration: 'none' }}
+                      className="admin-btn stay-whatsapp"
                       onClick={(e) => {
                         if (!room.guestDetails || !room.guestDetails.phone) {
                           e.preventDefault();
@@ -860,8 +868,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       <Smartphone size={14} /> WhatsApp
                     </a>
                     <button 
-                      className="admin-btn"
-                      style={{ flex: '1 1 45%', backgroundColor: '#fff9e6', color: '#e1b12c', display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '5px', fontSize: '0.75rem', padding: '6px', border: '1px solid #e1b12c' }}
+                      className="admin-btn stay-extra"
                       onClick={() => {
                         setNotice('');
                         setExtraRoomId(room.id);
@@ -871,7 +878,6 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     </button>
                     <button 
                       className="admin-btn admin-btn-danger"
-                      style={{ flex: '1 1 45%', fontSize: '0.75rem', padding: '6px' }}
                       onClick={() => openCheckout(room)}
                     >
                       Check-Out

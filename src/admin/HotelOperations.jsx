@@ -1,10 +1,12 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
+import { RefreshCw } from 'lucide-react';
 import AdminDialog from './AdminDialog';
 import { AMENITIES, amenityText } from './amenities.js';
 import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
 import { receptionHotel } from './receptionHotel.js';
+import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
 import StayRequests from './StayRequests.jsx';
@@ -50,16 +52,20 @@ function Operations({ view, user, demo }) {
     refresh();
   };
   const open = config => { setNotice(''); setDialog(config); };
-  const props = { board, user, open, run, version, extra };
+  const refreshButton = (
+    <button type="button" className="admin-btn staff-secondary staff-action" onClick={refresh} disabled={resource.loading}>
+      <RefreshCw size={16} aria-hidden="true" /> Actualizar
+    </button>
+  );
+  const refreshInView = view === 'arrivals' || view === 'availability';
+  const props = { board, user, open, run, version, extra, refreshButton };
   const View = VIEWS[view];
 
   return (
     <>
-      {board.example && <p className="admin-panel" role="note"><strong>MODO EJEMPLO.</strong> Estos registros son de prueba y no se mezclan con los reales.</p>}
-      <div className="staff-controls">
-        <p className="text-green" role="status">{notice}</p>
-        <button type="button" className="admin-btn staff-secondary" onClick={refresh} disabled={resource.loading}>Actualizar</button>
-      </div>
+      {board.example && <p className="mode-note" role="note"><strong>MODO EJEMPLO.</strong> Estos registros son de prueba y no se mezclan con los reales.</p>}
+      <p className="ops-notice text-green" role="status">{notice}</p>
+      {!refreshInView && <div className="ops-toolbar">{refreshButton}</div>}
       <View {...props} />
       {dialog && <FormDialog config={dialog} example={board.example} onCancel={() => setDialog(null)}
         run={(body, message) => run(body, message)} />}
@@ -144,19 +150,36 @@ function ShiftNotice({ shift }) {
 }
 
 function Arrivals(props) {
-  const { board, open, version } = props;
+  const { board, open, version, refreshButton } = props;
   const [selected, setSelected] = useState({ id: '', turn: 0 });
   // Lleva la reserva elegida al formulario de ingreso.
   const checkIn = reservation => {
     setSelected(current => ({ id: String(reservation.id), turn: current.turn + 1 }));
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    goTo('arrivals-form');
   };
   return (
     <>
       <ShiftNotice shift={board.shift} />
-      <Desk key={selected.turn} {...props} view="arrivals" initialReservationId={selected.id} />
-      <StayRequests key={'requests-' + version} open={open} version={version} />
-      <section className="admin-panel">
+      <div className="arrivals-toolbar">
+        <nav className="section-nav" aria-label="Secciones de Llegadas">
+          {[
+            ['arrivals-form', 'Ingreso'],
+            ['arrivals-reservations', `Reservas (${board.arrivals.length})`],
+            ['arrivals-requests', 'Solicitudes web'],
+            ['arrivals-new', 'Nueva reserva'],
+          ].map(([id, label]) => (
+            <button type="button" key={id} className="admin-btn" onClick={() => goTo(id)}>{label}</button>
+          ))}
+        </nav>
+        {refreshButton}
+      </div>
+      <div id="arrivals-form" tabIndex={-1}>
+        <Desk key={selected.turn} {...props} view="arrivals" initialReservationId={selected.id} />
+      </div>
+      <div id="arrivals-requests" tabIndex={-1}>
+        <StayRequests key={'requests-' + version} open={open} version={version} />
+      </div>
+      <section className="admin-panel" id="arrivals-reservations" tabIndex={-1}>
         <h2>Reservas pendientes de ingreso</h2>
         {board.arrivals.length === 0 && <p className="text-gray mt-2">No hay reservas pendientes. Crea una en «Nueva reserva».</p>}
         <ul className="staff-grid">
@@ -186,9 +209,18 @@ function Arrivals(props) {
           ))}
         </ul>
       </section>
-      <NewReservation key={version} board={board} open={open} />
+      <div id="arrivals-new" tabIndex={-1}>
+        <NewReservation key={version} board={board} open={open} />
+      </div>
     </>
   );
+}
+
+/** Desplaza a una sección y le entrega el foco, sin cambiar la URL. */
+function goTo(id) {
+  const section = document.getElementById(id);
+  section?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  section?.focus({ preventScroll: true });
 }
 
 function NewReservation({ board, open }) {
@@ -277,17 +309,21 @@ const withAmenities = (rooms, catalog) => rooms.map(room => ({
   ...room, amenities: catalog?.rooms.find(entry => entry.id === room.id)?.amenities,
 }));
 
-function RoomList({ title, rooms, action }) {
+function RoomList({ title, rooms, action, headerAction }) {
   return (
     <section className="admin-panel">
-      <h2>{title}</h2>
+      <div className="room-list-heading">
+        <h2>{title}</h2>
+        {headerAction}
+      </div>
       {rooms.length === 0 && <p className="text-gray mt-2">No hay habitaciones en esta lista.</p>}
-      <ul className="staff-grid">
+      <ul className="room-grid">
         {rooms.map(room => (
-          <li className="staff-card" key={room.id}>
+          <li className="room-tile" key={room.id}>
             <h3>Hab. {room.code}</h3>
             <p>{room.category}</p>
-            <p><strong>{roomState(room)}</strong> · Aseo: {room.cleanStatus === 'dirty' ? 'Sucia' : 'Limpia'}</p>
+            <RoomStateBadge state={roomState(room)} />
+            <p>Aseo: <strong>{room.cleanStatus === 'dirty' ? 'Sucia' : 'Limpia'}</strong></p>
             <Amenities list={room.amenities} />
             {action?.(room)}
           </li>
@@ -427,7 +463,12 @@ const VIEWS = {
   dashboard: Overview,
   arrivals: Arrivals,
   departures: Stays,
-  availability: ({ board, extra }) => <RoomList title="Disponibilidad de hoy" rooms={withAmenities(board.rooms, extra.data)} />,
+  availability: ({ board, extra, refreshButton }) => (
+    <>
+      <RoomSummary states={board.rooms.map(roomState)} />
+      <RoomList title="Habitaciones de hoy" rooms={withAmenities(board.rooms, extra.data)} headerAction={refreshButton} />
+    </>
+  ),
   rooms: Rooms,
   inventory: Inventory,
   housekeeping: props => <Cleaning {...props} pending />,

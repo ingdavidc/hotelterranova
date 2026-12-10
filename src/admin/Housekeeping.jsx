@@ -3,33 +3,32 @@ import { useOutletContext } from 'react-router-dom';
 import { SprayCan } from 'lucide-react';
 import { useAdmin } from './AdminContext.js';
 import { canEditHousekeeping, housekeepingQueue, roomStatusList } from './roles.js';
+import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
 
 const STATUS_LABEL = { disponible: 'Libre', ocupada: 'Ocupada', mantenimiento: 'Mantenimiento' };
 
+const roomState = room => room.status === 'mantenimiento' ? 'Fuera de servicio'
+  : room.status === 'ocupada' ? 'Ocupada'
+    : room.cleanStatus === 'sucia' ? 'Pendiente de aseo' : 'Disponible';
+
 // Tarjeta operativa: solo número, tipo, ocupación y aseo (sin datos del huésped ni cobros).
-function RoomCard({ room, canEdit, onSet, showReady = false }) {
+function RoomCard({ room, canEdit, onSet }) {
   const dirty = room.cleanStatus === 'sucia';
   const next = dirty ? 'limpia' : 'sucia';
   return (
-    <li className={`room-admin-card status-${room.status} ${dirty ? 'clean-sucia' : ''}`}>
-      <div className="room-card-header">
-        <h3>Hab. {room.id}</h3>
-        <span className="room-type">{room.type}</span>
-      </div>
+    <li className="room-tile">
+      <h3>Hab. {room.id}</h3>
+      <p>{room.type}</p>
+      <RoomStateBadge state={roomState(room)} />
       <p className="text-sm">
         Ocupación: <strong>{STATUS_LABEL[room.status] ?? room.status}</strong>
         {canEdit && dirty && room.status === 'ocupada' && ' · coordine el acceso con recepción'}
       </p>
       <p className="text-sm">Aseo: <strong>{dirty ? 'Sucia' : 'Limpia'}</strong></p>
-      {showReady && room.status === 'disponible' && (
-        <p className={`text-sm font-bold ${dirty ? 'text-red' : 'text-green'}`}>
-          {dirty ? 'Pendiente de aseo' : 'Lista para ingreso'}
-        </p>
-      )}
       {canEdit && (
         <button
           type="button"
-          className={`admin-btn ${dirty ? 'admin-btn-primary' : ''} mt-2`}
+          className={`admin-btn ${dirty ? 'admin-btn-primary' : ''}`}
           onClick={() => onSet(room.id, next)}
           aria-label={`Marcar habitación ${room.id} como ${next}`}
         >
@@ -67,7 +66,7 @@ export default function Housekeeping() {
       {queue.length === 0 ? (
         <p className="text-gray">No hay habitaciones pendientes de aseo.</p>
       ) : (
-        <ul className="rooms-grid room-worklist">
+        <ul className="room-grid">
           {queue.map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
         </ul>
       )}
@@ -83,7 +82,7 @@ export function RoomStatus() {
     <div className="admin-panel">
       <div className="admin-panel-header"><h2>Estado de habitaciones</h2></div>
       <div role="status" className="text-green">{notice}</div>
-      <ul className="rooms-grid room-worklist">
+      <ul className="room-grid">
         {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
       </ul>
     </div>
@@ -94,11 +93,14 @@ export function RoomStatus() {
 export function Availability() {
   const { rooms } = useAdmin();
   return (
-    <div className="admin-panel">
-      <div className="admin-panel-header"><h2>Disponibilidad</h2></div>
-      <ul className="rooms-grid room-worklist">
-        {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} showReady />)}
-      </ul>
-    </div>
+    <>
+      <RoomSummary states={rooms.map(roomState)} />
+      <div className="admin-panel">
+        <div className="admin-panel-header"><h2>Habitaciones</h2></div>
+        <ul className="room-grid">
+          {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} />)}
+        </ul>
+      </div>
+    </>
   );
 }
