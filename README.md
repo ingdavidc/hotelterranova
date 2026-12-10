@@ -145,6 +145,27 @@ Reservas, estadías, consumos, inventario, aseo y Caja usan la misma base. Un co
 
 **Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva las tablas. Para bloquear el acceso: `revoke execute on function public.terranova_operations(text, text, jsonb) from service_role;`.
 
+### Recepción completa (ficha, inventario, PIN y comprobante)
+
+Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Recepción de la demostración, guardando en la base. Donde difiera de la sección anterior, vale esta.
+
+**Instalación:** aplica una sola vez [recepción](supabase/migrations/20261210030000_reception.sql), después de [web pública](supabase/migrations/20261210021000_public_site.sql), y luego despliega Pages. No modifica datos existentes; agrega la columna `agreed_total` a las reservas y ajusta la restricción del total para admitir la tarifa acordada. Sin ella, estas dos pantallas muestran un error al cargar sus datos o al guardar.
+
+- **Llegadas:** llegada directa (habitación limpia y fecha de salida) o desde una reserva vigente. Registra titular, documento, procedencia, motivo, WhatsApp, acompañantes (hasta la capacidad de la habitación), controles, llaves y otros. La reserva, el ingreso, la ficha y el cobro se guardan juntos o no se guarda nada. Debajo siguen las solicitudes web, las reservas pendientes y **Nueva reserva**.
+- **PIN WiFi:** el servidor genera 6 dígitos por ingreso. Se ve en la estadía, se imprime en el comprobante y se comparte con el botón **WhatsApp**, que abre el mensaje para que el personal lo envíe. El PIN no configura el router.
+- **Consumos:** lista con productos del inventario (descuentan existencias) o líneas manuales, cargadas a la habitación o pagadas al momento.
+- **Salida:** exige marcar como devuelto todo lo entregado y cobra el saldo. La base rechaza la salida sin esa devolución, también por la ruta anterior.
+- **Estadías anteriores:** aparecen como «Sin ficha de ingreso» y registran su salida normalmente.
+- **Acceso:** documentos, teléfonos y PIN solo los consultan Administración y Recepción.
+
+**Monto del hospedaje:** en una llegada directa es editable y corresponde al total acordado por toda la estadía; se sugiere la tarifa del catálogo por las noches y vuelve a la sugerencia si cambian la habitación o la fecha. Ese total es el que se carga y, si se cobra, el que entra a Caja. La tarifa por noche de la reserva conserva el precio de catálogo como referencia. Una llegada desde reserva mantiene su tarifa pactada y descuenta los anticipos. Los consumos con pago inmediato se marcan «Cobrado al registrar»; los pagos posteriores abonan el saldo de la cuenta y no marcan consumos.
+
+**Diferencias con la demostración:** el hospedaje puede quedar pendiente en la cuenta; un total superior a $1.000.000.000 no se cobra al ingresar, se abona en Caja; Nequi, Daviplata, Bancolombia y PSE se registran en Caja como transferencia, con su nombre en la referencia; cobrar exige un turno de caja; la cuenta muestra cargos, pagado y saldo, y la marca de consumo indica solo el cobro hecho al registrarlo (no se actualiza con devoluciones). No hay facturación.
+
+**Verificación de Recepción:** revisa la llegada directa y desde reserva, ficha y acompañantes tras recargar, PIN y comprobante, inventario entregado y devuelto, consumos, cobros en Caja y entrega a Aseo.
+
+**Rollback:** antes de restaurar la versión anterior, completa las salidas de las estadías abiertas que tienen controles, llaves u otros elementos entregados. La interfaz anterior no registra su devolución. Conserva la migración y las fichas. Después revierte el commit y vuelve a desplegar Pages.
+
 ### Web pública conectada
 
 **Instalación:** en este orden y una sola vez cada una: [personal](supabase/migrations/20261209123000_team.sql), [recuperación de acceso](supabase/migrations/20261209223200_staff_password_recovery.sql), [Caja](supabase/migrations/20261209235500_cash_folios.sql), [devoluciones](supabase/migrations/20261210003000_cash_refunds.sql), [reservas](supabase/migrations/20261210010000_reservations.sql), [operación](supabase/migrations/20261210020000_operations.sql) y [web pública](supabase/migrations/20261210021000_public_site.sql). Después despliega Pages. No requiere variables nuevas. La migración de reservas cambió antes de publicarse (ahora define `terranova.free_rooms`): si una base de pruebas ya tenía la versión anterior, recréala.

@@ -303,6 +303,22 @@ test('operación del hotel enruta consulta y acciones, y rechaza sin sesión o c
   assert.equal(seen.length, 2);
 });
 
+test('recepción enruta fichas y acciones, y rechaza sin sesión o con acción ajena', async () => {
+  const seen = [];
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_reception');
+    seen.push([step.body.p_op, step.body.p_data]);
+    return rpcResult({ ok: true });
+  });
+  const call = (options) => handleTeamRequest(prepareRequest('/api/reception', options), ENV, fake.send);
+  assert.equal((await call({ session: SESSION })).status, 200);
+  assert.equal((await call({ method: 'POST', session: SESSION, body: { action: 'departure', stayId: 3 } })).status, 200);
+  assert.deepEqual(seen, [['records', {}], ['departure', { stayId: 3 }]]);
+  assert.equal((await call({})).status, 401);
+  assert.equal((await call({ method: 'POST', session: SESSION, body: { action: 'records' } })).status, 400);
+  assert.equal(seen.length, 2);
+});
+
 test('reservas rechaza sin sesión y desde un origen ajeno antes del RPC', async () => {
   const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
   const cases = [

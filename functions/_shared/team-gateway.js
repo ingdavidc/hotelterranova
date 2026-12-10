@@ -17,6 +17,8 @@ const OPERATION_ACTIONS = [
   'account_open', 'check_in', 'consume', 'check_out', 'room_clean', 'item_create', 'item_update', 'item_restock',
 ];
 
+const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch'];
+
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
 
@@ -198,6 +200,11 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       return provider.call(op, hash, args, 'terranova_operations');
     };
 
+    const reception = (op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, 'terranova_reception');
+    };
+
     // Las operaciones públicas nunca reenvían la sesión; las del personal la exigen.
     const publicSite = (op, args) => provider.call(op, null, args, 'terranova_site');
     const staffSite = (op, args) => {
@@ -235,6 +242,13 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         const { action, ...data } = body;
         if (!['confirm', 'reject'].includes(action)) throw badRequest('La operación no es válida.');
         return respond(200, await staffSite('request_' + action, data));
+      }
+      case 'GET /api/reception':
+        return respond(200, await reception('records', {}));
+      case 'POST /api/reception': {
+        const { action, ...data } = body;
+        if (!RECEPTION_ACTIONS.includes(action)) throw badRequest('La operación no es válida.');
+        return respond(200, await reception(action, data));
       }
       case 'GET /api/operations':
         return respond(200, await operations('board', {}));

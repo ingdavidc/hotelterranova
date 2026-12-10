@@ -1,7 +1,9 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import AdminDialog from './AdminDialog';
-import { METHODS, createCashSender, money } from './cashLedger.js';
+import { createCashSender, money } from './cashLedger.js';
+import Reception from './Reception.jsx';
+import { receptionHotel } from './receptionHotel.js';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
 import StayRequests from './StayRequests.jsx';
@@ -21,6 +23,8 @@ function Operations({ view, user, demo }) {
   const [dialog, setDialog] = useState(null);
   const [notice, setNotice] = useState('');
   const [version, setVersion] = useState(0);
+  // Datos propios de Recepción: tarifas para llegadas; fichas y cargos para estadías.
+  const extra = useStaffResource(view === 'arrivals' ? '/rooms' : view === 'departures' ? '/reception' : null);
 
   if (resource.error === 'Recurso no encontrado.') return demo;
   const board = resource.data;
@@ -35,7 +39,7 @@ function Operations({ view, user, demo }) {
   }
 
   const mode = board.example ? 'example' : 'real';
-  const refresh = () => { resource.refresh(); setVersion(value => value + 1); };
+  const refresh = () => { resource.refresh(); extra.refresh(); setVersion(value => value + 1); };
   const run = async (body, message) => {
     await send({ path: '/operations', ...body, mode }, user.id);
     setDialog(null);
@@ -43,7 +47,7 @@ function Operations({ view, user, demo }) {
     refresh();
   };
   const open = config => { setNotice(''); setDialog(config); };
-  const props = { board, user, open, run, version };
+  const props = { board, user, open, run, version, extra };
   const View = VIEWS[view];
 
   return (
@@ -110,17 +114,6 @@ function FormDialog({ config, example, onCancel, run }) {
 const number = { type: 'number', step: 1, inputMode: 'numeric', required: true };
 const accountLink = id => '/admin/cash?cuenta=' + id;
 
-const methodFields = (values, methods = METHODS) => [
-  { name: 'method', label: 'Medio de pago', options: methods },
-  ...(values.method && values.method !== 'cash'
-    ? [{ name: 'reference', label: 'Número de comprobante (nunca el de la tarjeta)', required: true, minLength: 3, maxLength: 60 }]
-    : []),
-];
-const payment = (shift, values, amount) => ({
-  shiftId: shift.id,
-  lines: [{ method: values.method, amount, reference: values.method === 'cash' ? '' : values.reference }],
-});
-
 function ShiftNotice({ shift }) {
   if (shift?.canOperate) return null;
   return (
@@ -131,34 +124,21 @@ function ShiftNotice({ shift }) {
   );
 }
 
-function Arrivals({ board, open, version }) {
+function Arrivals(props) {
+  const { board, open, version } = props;
+  const [selected, setSelected] = useState({ id: '', turn: 0 });
+  // Lleva la reserva elegida al formulario de ingreso.
   const checkIn = reservation => {
-    // Lo que falta tras sumar el hospedaje a la cuenta (los anticipos dejan saldo negativo).
-    const due = reservation.total + (reservation.account?.balance ?? 0);
-    // Un solo pago admite hasta 1.000.000.000; valores mayores se abonan en Caja.
-    const canPay = Boolean(board.shift?.canOperate) && due > 0 && due <= 1000000000;
-    const paysNow = values => canPay && values.when === 'now';
-    open({
-      title: 'Registrar ingreso · Hab. ' + reservation.roomCode, action: 'Registrar ingreso',
-      success: 'Ingreso registrado. El hospedaje quedó cargado en la cuenta de la reserva.',
-      intro: 'Hospedaje ' + money(reservation.total) + '. Por cobrar después de anticipos: ' + money(Math.max(0, due)) + '.'
-        + (due > 0 && !canPay ? ' El cobro se registra después en Caja, desde la cuenta de la estadía.' : ''),
-      fields: values => canPay ? [
-        { name: 'when', label: 'Cobro', options: { later: 'Queda pendiente en la cuenta', now: 'Se paga ahora' } },
-        ...(paysNow(values) ? methodFields(values) : []),
-      ] : [],
-      body: values => ({
-        action: 'check_in', reservationId: reservation.id,
-        ...(paysNow(values) && { payment: payment(board.shift, { method: 'cash', ...values }, due) }),
-      }),
-    });
+    setSelected(current => ({ id: String(reservation.id), turn: current.turn + 1 }));
+    window.scrollTo({ top: 0, behavior: 'smooth' });
   };
   return (
     <>
+      <ShiftNotice shift={board.shift} />
+      <Desk key={selected.turn} {...props} view="arrivals" initialReservationId={selected.id} />
       <StayRequests key={'requests-' + version} open={open} version={version} />
       <section className="admin-panel">
-        <h2>Llegadas y reservas pendientes de ingreso</h2>
-        <ShiftNotice shift={board.shift} />
+        <h2>Reservas pendientes de ingreso</h2>
         {board.arrivals.length === 0 && <p className="text-gray mt-2">No hay reservas pendientes. Crea una en «Nueva reserva».</p>}
         <ul className="staff-grid">
           {board.arrivals.map(item => (
@@ -234,73 +214,32 @@ function NewReservation({ board, open }) {
   );
 }
 
-function Stays({ board, open }) {
-  const items = board.items.filter(item => item.active && (item.kind === 'service' || item.stock > 0));
-  const canPay = Boolean(board.shift?.canOperate);
-  const consume = stay => open({
-    title: 'Agregar consumo · Hab. ' + stay.roomCode, action: 'Guardar consumo', success: 'Consumo guardado en la cuenta.',
-    initial: { itemId: String(items[0].id), quantity: '1' },
-    fields: values => [
-      {
-        name: 'itemId', label: 'Producto o servicio',
-        options: Object.fromEntries(items.map(item => [item.id, item.name + ' · ' + money(item.price) + (item.kind === 'product' ? ' · quedan ' + item.stock : '')])),
-      },
-      { name: 'quantity', label: 'Cantidad', min: 1, max: 1000, ...number },
-      { name: 'when', label: 'Cobro', options: { later: 'Queda pendiente en la cuenta', ...(canPay && { now: 'Se paga ahora' }) } },
-      ...(values.when === 'now' ? methodFields(values) : []),
-    ],
-    intro: values => {
-      const item = items.find(entry => String(entry.id) === values.itemId);
-      return 'Valor del consumo: ' + money(item.price * (Number(values.quantity) || 0));
-    },
-    body: values => {
-      const item = items.find(entry => String(entry.id) === values.itemId);
-      const quantity = Number(values.quantity);
-      return {
-        action: 'consume', stayId: stay.id, itemId: item.id, quantity, expectedPrice: item.price,
-        ...(values.when === 'now' && { payment: payment(board.shift, { method: 'cash', ...values }, item.price * quantity) }),
-      };
-    },
+/** La pantalla de Recepción de siempre, conectada a los datos persistentes. */
+function Desk({ view, board, extra, run, initialReservationId }) {
+  if (!extra.data) {
+    return (
+      <section className="admin-panel">
+        {extra.error
+          ? <p className="text-red" role="alert">{extra.error} <button className="admin-btn" onClick={extra.refresh}>Reintentar</button></p>
+          : <p role="status">Cargando Recepción…</p>}
+      </section>
+    );
+  }
+  const hotel = receptionHotel({
+    board,
+    catalog: view === 'arrivals' ? extra.data : null,
+    records: view === 'departures' ? extra.data : null,
+    send: body => run({ path: '/reception', ...body }, ''),
   });
-  const checkOut = stay => {
-    const { balance } = stay.account;
-    open({
-      title: 'Registrar salida · Hab. ' + stay.roomCode,
-      action: balance > 0 ? 'Cobrar y registrar salida' : 'Registrar salida',
-      success: 'Salida registrada. La habitación quedó pendiente de aseo.',
-      intro: balance > 0 ? 'Saldo por cobrar: ' + money(balance) + '. Registra solo dinero ya recibido.' : 'La cuenta está al día.',
-      fields: values => balance > 0 ? methodFields(values) : [],
-      body: values => ({
-        action: 'check_out', stayId: stay.id,
-        ...(balance > 0 && { payment: payment(board.shift, { method: 'cash', ...values }, balance) }),
-      }),
-    });
-  };
+  return <Reception view={view} hotel={hotel} initialReservationId={initialReservationId} />;
+}
+
+function Stays(props) {
   return (
-    <section className="admin-panel">
-      <h2>Estadías y salidas</h2>
-      <ShiftNotice shift={board.shift} />
-      {board.stays.length === 0 && <p className="text-gray mt-2">No hay huéspedes alojados.</p>}
-      <ul className="staff-grid">
-        {board.stays.map(stay => (
-          <li className="staff-card" key={stay.id}>
-            <h3>Hab. {stay.roomCode} · {stay.guestName}</h3>
-            <p>Salida prevista {stay.checkOut}</p>
-            <p>Cargos {money(stay.account.charged)} · Pagado {money(stay.account.paid)}</p>
-            <p><strong>Saldo {money(stay.account.balance)}</strong></p>
-            <p><Link to={accountLink(stay.account.id)}>Ver cuenta {stay.account.reference} en Caja</Link></p>
-            <div className="staff-controls mt-2">
-              <button type="button" className="admin-btn staff-secondary" disabled={!items.length} onClick={() => consume(stay)}>Agregar consumo</button>
-              <button type="button" className="admin-btn admin-btn-primary"
-                disabled={stay.account.balance < 0 || (stay.account.balance > 0 && !canPay)}
-                onClick={() => checkOut(stay)}>Registrar salida</button>
-            </div>
-            {stay.account.balance < 0 && <p className="text-gray mt-2">Hay saldo a favor: gestiona la devolución en Caja.</p>}
-          </li>
-        ))}
-      </ul>
-      {!items.length && <p className="text-gray mt-2">Para agregar consumos, Administración debe registrar productos en Inventario.</p>}
-    </section>
+    <>
+      <ShiftNotice shift={props.board.shift} />
+      <Desk {...props} view="departures" />
+    </>
   );
 }
 

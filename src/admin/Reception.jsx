@@ -7,18 +7,62 @@ import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
 import { MODULES } from './roles.js';
 
+function GuestRecord({ record: { holder, companions, inventory, deliveredName } }) {
+  const delivered = [inventory.tv && 'Control TV', inventory.ac && 'Control Aire', inventory.keys > 0 && `${inventory.keys} llave(s)`, inventory.other]
+    .filter(Boolean).join(', ');
+  return (
+    <details className="text-sm mb-2">
+      <summary>Ficha del huésped</summary>
+      <p>{holder.name} · {holder.idType} {holder.idNumber}</p>
+      <p>Procedencia: {holder.origin} · Motivo: {holder.travelReason}</p>
+      <p>WhatsApp: {holder.phoneCode} {holder.phone}</p>
+      {companions.map((person, index) => <p key={index}>Acompañante: {person.name} · {person.idType} {person.idNumber}</p>)}
+      <p>Entregado por {deliveredName}: {delivered || 'sin elementos'}</p>
+    </details>
+  );
+}
+
 // view: 'arrivals' (formulario de ingreso) o 'departures' (estadías, consumos, comprobante y salida).
-export default function Reception({ view = 'arrivals' }) {
-  const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = useAdmin();
-  
+// Sin `hotel` trabaja con el prototipo en memoria; con `hotel` (ver receptionHotel.js), con la operación persistente.
+export default function Reception({ view = 'arrivals', hotel, initialReservationId = '' }) {
+  const demo = useAdmin();
+  const { rooms, checkIn, checkOut, addExtraCharges, inventoryItems } = hotel ?? demo;
+  const live = Boolean(hotel);
+  const [busy, setBusy] = useState(false);
+  const busyRef = useRef(false);
+  // Evita envíos dobles mientras el servidor responde.
+  const once = async (task) => {
+    if (busyRef.current) return;
+    busyRef.current = true;
+    setBusy(true);
+    try { await task(); } finally { busyRef.current = false; setBusy(false); }
+  };
+
+  // Llegada desde una reserva existente (solo operación persistente).
+  const findReservation = (id) => hotel?.reservations.find(item => String(item.id) === id);
+  const [reservationId, setReservationId] = useState(initialReservationId);
+  const reservation = findReservation(reservationId);
+
   // Estados para Check-In (Hospedaje y Cobro)
   const [selectedRoom, setSelectedRoom] = useState('');
-  const [guestName, setGuestName] = useState('');
+  const [guestName, setGuestName] = useState(() => findReservation(initialReservationId)?.guestName ?? '');
   const [checkoutDate, setCheckoutDate] = useState('');
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [transactionCode, setTransactionCode] = useState('');
-  
+  // En la operación persistente una reserva conserva su tarifa; la llegada directa sugiere
+  // la del catálogo y admite escribir el total acordado.
+  const directRoom = live ? rooms.find(r => String(r.id) === selectedRoom) : null;
+  const nights = live && checkoutDate ? Math.round((Date.parse(checkoutDate) - Date.parse(hotel.today)) / 86400000) : 0;
+  const suggested = directRoom && nights > 0 ? directRoom.nightlyRate * nights : 0;
+  const [agreedText, setAgreedText] = useState(null); // null: usar el sugerido
+  const agreed = agreedText === null ? suggested : parseCopAmount(agreedText) ?? 0;
+  const due = reservation ? reservation.due : (suggested && agreed <= 90000000000 ? agreed : 0);
+  const editableAmount = !live || (!reservation && suggested > 0);
+  // Caja admite hasta 1.000.000.000 por pago; valores mayores se abonan allí.
+  const canPayNow = !live || (hotel.canPay && due > 0 && due <= 1000000000);
+  const method = canPayNow ? paymentMethod : 'Pendiente';
+
   // Estados para TRA (Datos Legales Colombia) y Contacto
   const [guestIdType, setGuestIdType] = useState('CC');
   const [guestIdNumber, setGuestIdNumber] = useState('');
@@ -43,6 +87,9 @@ export default function Reception({ view = 'arrivals' }) {
   const [extraDesc, setExtraDesc] = useState('');
   const [extraAmount, setExtraAmount] = useState('');
   const [extraIsPaid, setExtraIsPaid] = useState(false);
+  const [extraQuantity, setExtraQuantity] = useState('1');
+  const [extraMethod, setExtraMethod] = useState('Efectivo');
+  const [extraReference, setExtraReference] = useState('');
   const [extraCart, setExtraCart] = useState([]);
   const [extraError, setExtraError] = useState('');
   const [notice, setNotice] = useState('');
@@ -54,6 +101,7 @@ export default function Reception({ view = 'arrivals' }) {
   const [retTV, setRetTV] = useState(false);
   const [retAC, setRetAC] = useState(false);
   const [retKeys, setRetKeys] = useState(false);
+  const [retOther, setRetOther] = useState(false);
 
   const [coDays, setCoDays] = useState(1);
   const [coPaymentMethod, setCoPaymentMethod] = useState('Efectivo');
@@ -62,7 +110,7 @@ export default function Reception({ view = 'arrivals' }) {
   const [checkinError, setCheckinError] = useState('');
 
   const coAccommodationTotal = accommodationPaid(checkoutRoom);
-  const coPending = pendingTotal(checkoutRoom);
+  const coPending = checkoutRoom?.account ? Math.max(0, checkoutRoom.account.balance) : pendingTotal(checkoutRoom);
 
   const openCheckout = (room) => {
     const days = room.checkinDate
@@ -72,18 +120,19 @@ export default function Reception({ view = 'arrivals' }) {
     setCoPaymentMethod('Efectivo');
     setCoReference('');
     setCheckoutError('');
-    setRetTV(false); setRetAC(false); setRetKeys(false);
+    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false);
     setCheckoutRoom(room);
   };
 
   const closeCheckout = () => {
     setCheckoutRoom(null); setCheckoutError('');
-    setRetTV(false); setRetAC(false); setRetKeys(false);
+    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false);
   };
 
   const handleCheckIn = (e) => {
     e.preventDefault();
-    if(selectedRoom && guestName && checkoutDate && amount && guestIdNumber && guestOrigin && guestPhone) {
+    const stayReady = reservation || (selectedRoom && checkoutDate && (live ? due > 0 : amount));
+    if(stayReady && guestName && guestIdNumber && guestOrigin && guestPhone) once(async () => {
       const inventoryData = { tv: invTV, ac: invAC, keys: invKeys, other: invOther };
       const guestDetails = { 
         idType: guestIdType, 
@@ -95,8 +144,9 @@ export default function Reception({ view = 'arrivals' }) {
         companions: companions 
       };
 
-      const result = checkIn({
-        roomId: parseInt(selectedRoom), guestName, checkoutDate, amount, paymentMethod, transactionCode, inventory: inventoryData, guestDetails,
+      const result = await checkIn({
+        roomId: parseInt(selectedRoom), guestName, checkoutDate, amount: live ? due : amount, paymentMethod: method, transactionCode, inventory: inventoryData, guestDetails,
+        reservationId: reservation?.id, nightlyRate: directRoom?.nightlyRate,
       });
       if (!result.ok) {
         setCheckinError(result.error);
@@ -111,9 +161,14 @@ export default function Reception({ view = 'arrivals' }) {
       setGuestPhoneCode('+57'); setGuestPhone('');
       setCompanions([]);
       setInvTV(true); setInvAC(true); setInvKeys(1); setInvOther('');
-      setNotice(`Ingreso registrado en la habitación ${selectedRoom}.`);
-    } else {
-      setCheckinError('Complete los campos obligatorios del registro, contacto y hospedaje.');
+      setReservationId(''); setAgreedText(null);
+      const roomName = reservation?.roomCode ?? directRoom?.code ?? selectedRoom;
+      setNotice(`Ingreso registrado en la habitación ${roomName}.${live ? ' El PIN WiFi y el comprobante están en Estadías y salidas.' : ''}`);
+    });
+    else {
+      setCheckinError(live && !reservation && suggested && !due
+        ? 'El monto del hospedaje debe ser un entero positivo en COP (ej. 120000 o 120.000).'
+        : 'Complete los campos obligatorios del registro, contacto y hospedaje.');
     }
   };
 
@@ -133,9 +188,15 @@ export default function Reception({ view = 'arrivals' }) {
       setExtraError('El ítem seleccionado ya no está disponible.');
       return;
     }
-    const amountValue = parseCopAmount(catalogItem ? catalogItem.price : extraAmount);
+    const quantity = live && catalogItem ? Number(extraQuantity) : 1;
+    if (!Number.isInteger(quantity) || quantity < 1 || quantity > 1000) {
+      setExtraError('La cantidad debe estar entre 1 y 1000.');
+      return;
+    }
+    const unitPrice = parseCopAmount(catalogItem ? catalogItem.price : extraAmount);
+    const amountValue = unitPrice === null ? null : unitPrice * quantity;
     const descValue = (catalogItem ? catalogItem.name : extraDesc).trim();
-    if (!descValue || amountValue === null) {
+    if (!descValue || (live && descValue.length < 3 && !catalogItem) || amountValue === null) {
       setExtraError('Ingrese una descripción y un valor entero positivo en COP (ej. 3000 o 3.000).');
       return;
     }
@@ -143,11 +204,14 @@ export default function Reception({ view = 'arrivals' }) {
     const line = {
       id: ++nextCartLineId.current,
       itemId: catalogItem ? catalogItem.id : null,
-      desc: descValue,
+      desc: quantity > 1 ? `${quantity} x ${descValue}` : descValue,
       amount: amountValue,
+      quantity,
+      unitPrice,
       isPaid: extraIsPaid
     };
     setExtraCart(current => [...current, line]);
+    setExtraQuantity('1');
     setExtraItemId('');
     setExtraDesc('');
     setExtraAmount('');
@@ -160,8 +224,8 @@ export default function Reception({ view = 'arrivals' }) {
   };
 
   const handleSaveAllExtras = () => {
-    if (extraRoomId && extraCart.length > 0 && savedCart.current !== extraCart) {
-      const result = addExtraCharges(extraRoomId, extraCart);
+    if (extraRoomId && extraCart.length > 0 && savedCart.current !== extraCart) once(async () => {
+      const result = await addExtraCharges(extraRoomId, extraCart, { method: extraMethod, reference: extraReference });
       if (!result.ok) {
         setExtraError(result.error);
         return;
@@ -171,8 +235,9 @@ export default function Reception({ view = 'arrivals' }) {
       setExtraRoomId(null);
       setExtraCart([]);
       setExtraIsPaid(false);
+      setExtraReference('');
       setNotice(`Se registraron ${extraCart.length} consumos en la habitación ${extraRoomId}.`);
-    }
+    });
   };
 
   const handleCancelExtra = () => {
@@ -183,6 +248,8 @@ export default function Reception({ view = 'arrivals' }) {
     setExtraDesc('');
     setExtraAmount('');
     setExtraIsPaid(false);
+    setExtraQuantity('1');
+    setExtraReference('');
   };
 
   const confirmCheckOut = () => {
@@ -193,17 +260,22 @@ export default function Reception({ view = 'arrivals' }) {
     if (checkoutRoom.inventory?.ac && !retAC) return setCheckoutError('Confirme la devolución del control de aire acondicionado.');
     if (checkoutRoom.inventory?.keys > 0 && !retKeys) return setCheckoutError('Confirme la devolución de las llaves.');
 
-    const result = checkOut(
-      checkoutRoom.id,
-      { checkinDate: checkoutRoom.checkinDate ?? null, pendingTotal: coPending, pendingCount: pendingExtras(checkoutRoom).length },
-      { method: coPaymentMethod, reference: coReference },
-    );
-    if (!result.ok) {
-      setCheckoutError(result.error);
-      return;
-    }
-    setNotice(`Salida registrada. La habitación ${checkoutRoom.id} queda pendiente de aseo.`);
-    closeCheckout();
+    if (live && checkoutRoom.inventory?.other && !retOther) return setCheckoutError('Confirme la devolución de los otros elementos entregados.');
+
+    once(async () => {
+      const result = await checkOut(
+        checkoutRoom.id,
+        { checkinDate: checkoutRoom.checkinDate ?? null, pendingTotal: coPending, pendingCount: pendingExtras(checkoutRoom).length },
+        { method: coPaymentMethod, reference: coReference },
+        { tv: retTV, ac: retAC, keys: retKeys, other: retOther },
+      );
+      if (!result.ok) {
+        setCheckoutError(result.error);
+        return;
+      }
+      setNotice(`Salida registrada. La habitación ${checkoutRoom.id} queda pendiente de aseo.`);
+      closeCheckout();
+    });
   };
 
   const availableRooms = rooms.filter(r => r.status === 'disponible' && r.cleanStatus === 'limpia');
@@ -223,13 +295,13 @@ export default function Reception({ view = 'arrivals' }) {
             <p><strong>Habitación:</strong> {printData.id}</p>
             <p><strong>Check-out:</strong> {printData.checkout}</p>
             <div className="voucher-divider"></div>
-            <p><strong>Total:</strong> {printData.amountPaid}</p>
+            <p><strong>{live ? 'Pagado' : 'Total'}:</strong> {printData.amountPaid}</p>
             <p><strong>Pago:</strong> {printData.paymentMethod}</p>
             {printData.transactionCode && <p><strong>Ref:</strong> {printData.transactionCode}</p>}
             <div className="wifi-box">
               <p>WIFI: <strong>Terranova_Guest</strong></p>
               <div className="wifi-pin" style={{ color: '#000', fontSize: '24px', fontWeight: 'bold', margin: '10px 0' }}>
-                {printData.wifiPin}
+                {printData.wifiPin ?? 'PIN no entregado'}
               </div>
             </div>
           </div>
@@ -259,8 +331,12 @@ export default function Reception({ view = 'arrivals' }) {
                   {checkoutRoom.inventory?.keys > 0 && (
                     <label className="flex items-center gap-2"><input type="checkbox" checked={retKeys} onChange={e=>setRetKeys(e.target.checked)}/> {checkoutRoom.inventory.keys} Llaves</label>
                   )}
-                  {checkoutRoom.inventory?.other && (
-                    <p className="text-sm">Otros entregados: {checkoutRoom.inventory.other}</p>
+                  {checkoutRoom.inventory?.other && (live
+                    ? <label className="flex items-center gap-2"><input type="checkbox" checked={retOther} onChange={e=>setRetOther(e.target.checked)}/> Otros: {checkoutRoom.inventory.other}</label>
+                    : <p className="text-sm">Otros entregados: {checkoutRoom.inventory.other}</p>
+                  )}
+                  {live && !checkoutRoom.inventory && (
+                    <p className="text-sm">Estadía sin ficha de ingreso: no se registró inventario entregado.</p>
                   )}
                 </div>
               </div>
@@ -273,7 +349,7 @@ export default function Reception({ view = 'arrivals' }) {
                   <ul className="text-sm">
                     {checkoutRoom.extras.map(ex => (
                       <li key={ex.id} className="flex justify-between border-b border-gray py-1">
-                        <span>{ex.description} {ex.isPaid ? <span style={{color: 'green', fontSize: '10px'}}>(PAGADO)</span> : ''}</span>
+                        <span>{ex.description} {ex.isPaid ? <span style={{color: 'green', fontSize: '10px'}}>{live ? '(COBRADO AL REGISTRAR)' : '(PAGADO)'}</span> : ''}</span>
                         <strong>{ex.amount}</strong>
                       </li>
                     ))}
@@ -293,13 +369,15 @@ export default function Reception({ view = 'arrivals' }) {
                     <strong className="text-sm">{coDays} días</strong>
                   </div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm">Alojamiento (ya pagado):</span>
-                    <strong className="text-sm">$ {coAccommodationTotal.toLocaleString()}</strong>
+                    <span className="text-sm">{live ? 'Cargos (hospedaje y consumos):' : 'Alojamiento (ya pagado):'}</span>
+                    <strong className="text-sm">$ {(live ? checkoutRoom.account.charged : coAccommodationTotal).toLocaleString()}</strong>
                   </div>
                   <div className="flex justify-between mb-2">
-                    <span className="text-sm">Consumos Pendientes:</span>
-                    <strong className="text-sm">$ {coPending.toLocaleString()}</strong>
+                    <span className="text-sm">{live ? 'Pagado:' : 'Consumos Pendientes:'}</span>
+                    <strong className="text-sm">$ {(live ? checkoutRoom.account.paid : coPending).toLocaleString()}</strong>
                   </div>
+                  {live && checkoutRoom.account.balance < 0 && <p className="text-sm text-red">Hay saldo a favor: gestione la devolución en Caja antes de la salida.</p>}
+                  {live && coPending > 0 && !hotel.canPay && <p className="text-sm text-red">Para cobrar, abra su turno en Caja.</p>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
                   <div className="flex justify-between mb-2 text-xl font-bold" style={{ color: 'var(--color-primary)', borderBottom: '2px solid var(--color-primary)', paddingBottom: '10px' }}>
@@ -337,7 +415,7 @@ export default function Reception({ view = 'arrivals' }) {
 
             {checkoutError && <p role="alert" className="text-sm mt-2 text-red">{checkoutError}</p>}
             <div className="admin-dialog-actions">
-              <button className="admin-btn admin-btn-danger" onClick={confirmCheckOut}>Confirmar Check-Out y Liberar</button>
+              <button className="admin-btn admin-btn-danger" onClick={confirmCheckOut} disabled={busy}>Confirmar Check-Out y Liberar</button>
               <button className="admin-btn" style={{backgroundColor: '#ccc'}} onClick={closeCheckout}>Cancelar</button>
             </div>
         </AdminDialog>
@@ -398,11 +476,18 @@ export default function Reception({ view = 'arrivals' }) {
                     Cargar a habitación
                   </label>
                   <label style={{display: 'flex', alignItems: 'center', gap: '5px'}}>
-                    <input type="radio" name="payStatus" checked={extraIsPaid} onChange={() => setExtraIsPaid(true)} />
+                    <input type="radio" name="payStatus" checked={extraIsPaid} disabled={live && !hotel.canPay} onChange={() => setExtraIsPaid(true)} />
                     Pago Inmediato
                   </label>
                 </div>
               </div>
+
+              {live && extraItemId && (
+                <div className="form-group mb-2">
+                  <label htmlFor="extra-quantity" style={{ fontSize: '0.8rem' }}>Cantidad</label>
+                  <input id="extra-quantity" type="number" min="1" max="1000" required className="admin-input" value={extraQuantity} onChange={e=>setExtraQuantity(e.target.value)} />
+                </div>
+              )}
 
               <button type="submit" className="admin-btn admin-btn-primary mt-2">
                 <Plus size={16} style={{display: 'inline', marginRight: '5px'}}/> Añadir a la lista
@@ -430,6 +515,23 @@ export default function Reception({ view = 'arrivals' }) {
               )}
             </div>
 
+            {live && extraCart.some(item => item.isPaid) && (
+              <div className="mt-3">
+                <div className="form-group mb-2">
+                  <label htmlFor="extra-method">Medio del pago inmediato</label>
+                  <select id="extra-method" className="admin-select" value={extraMethod} onChange={e=>setExtraMethod(e.target.value)}>
+                    {['Efectivo', 'Nequi', 'Daviplata', 'Bancolombia', 'PSE', 'Tarjeta'].map(name => <option key={name}>{name}</option>)}
+                  </select>
+                </div>
+                {extraMethod !== 'Efectivo' && (
+                  <div className="form-group mb-0">
+                    <label htmlFor="extra-reference">Referencia del pago inmediato</label>
+                    <input id="extra-reference" className="admin-input" maxLength={45} value={extraReference} onChange={e=>setExtraReference(e.target.value)} />
+                  </div>
+                )}
+              </div>
+            )}
+
             {extraError && (
               <p role="alert" className="text-sm mt-2 text-red">{extraError}</p>
             )}
@@ -438,7 +540,7 @@ export default function Reception({ view = 'arrivals' }) {
               <button
                 className="admin-btn admin-btn-primary"
                 onClick={handleSaveAllExtras}
-                disabled={extraCart.length === 0}
+                disabled={extraCart.length === 0 || busy}
               >
                 Guardar Todo en Habitación
               </button>
@@ -456,18 +558,33 @@ export default function Reception({ view = 'arrivals' }) {
             <Link className="admin-text-link text-sm" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
           </div>
           <form className="admin-form" onSubmit={handleCheckIn}>
+            {live && (
+              <div className="form-group">
+                <label htmlFor="checkin-reservation">Tipo de llegada</label>
+                <select id="checkin-reservation" className="admin-input" value={reservationId}
+                  onChange={e => { setReservationId(e.target.value); setGuestName(findReservation(e.target.value)?.guestName ?? ''); }}>
+                  <option value="">Llegada directa (sin reserva)</option>
+                  {hotel.reservations.map(item => (
+                    <option key={item.id} value={item.id}>Reserva · Hab. {item.roomCode} · {item.guestName}</option>
+                  ))}
+                </select>
+              </div>
+            )}
+            {reservation ? (
+              <p className="mb-3">Hab. <strong>{reservation.roomCode}</strong> · salida prevista {reservation.checkOut} · reservada para {reservation.guests} persona(s)</p>
+            ) : <>
             <div className="form-group">
               <label htmlFor="checkin-room">Habitación disponible (limpia)</label>
               <select 
                 id="checkin-room"
                 value={selectedRoom} 
-                onChange={(e) => setSelectedRoom(e.target.value)}
+                onChange={(e) => { setSelectedRoom(e.target.value); setAgreedText(null); }}
                 required
                 className="admin-input"
               >
                 <option value="">Seleccione una habitación...</option>
                 {availableRooms.map(r => (
-                  <option key={r.id} value={r.id}>{r.id} - {r.type}</option>
+                  <option key={r.id} value={r.id}>{r.code ?? r.id} - {r.type}</option>
                 ))}
               </select>
             </div>
@@ -478,10 +595,12 @@ export default function Reception({ view = 'arrivals' }) {
                 type="date" 
                 className="admin-input" 
                 value={checkoutDate}
-                onChange={(e) => setCheckoutDate(e.target.value)}
+                onChange={(e) => { setCheckoutDate(e.target.value); setAgreedText(null); }}
+                min={hotel?.tomorrow}
                 required
               />
             </div>
+            </>}
 
             {/* DATOS TRA (MINCIT) Y CONTACTO */}
             <div className="bg-gray-100 p-3 rounded mt-3 mb-3 border border-gray-200" style={{backgroundColor: '#f8f9fa'}}>
@@ -637,20 +756,26 @@ export default function Reception({ view = 'arrivals' }) {
                 type="text" 
                 className="admin-input" 
                 placeholder="$0 COP" 
-                value={amount}
-                onChange={(e) => setAmount(e.target.value)}
+                value={!live ? amount : !reservation && agreedText !== null ? agreedText : `$ ${due.toLocaleString('es-CO')}`}
+                readOnly={!editableAmount}
+                onChange={(e) => (live ? setAgreedText(e.target.value) : setAmount(e.target.value))}
                 required
               />
+              {live && <p className="text-sm text-gray">{reservation ? 'Saldo de la reserva después de anticipos.'
+                : suggested ? `Total acordado por la estadía. Sugerido por catálogo: $ ${suggested.toLocaleString('es-CO')} (${nights} noche(s)).`
+                : 'Elija habitación y fecha de salida para ver el precio sugerido.'}</p>}
             </div>
             
             <div className="form-group">
               <label htmlFor="checkin-payment">Método de pago al ingresar</label>
               <select 
                 id="checkin-payment"
-                value={paymentMethod} 
+                value={method}
                 onChange={(e) => setPaymentMethod(e.target.value)}
+                disabled={!canPayNow}
                 className="admin-select"
               >
+                {live && <option value="Pendiente">Queda pendiente en la cuenta</option>}
                 <option value="Efectivo">Efectivo</option>
                 <option value="Nequi">Nequi</option>
                 <option value="Daviplata">Daviplata</option>
@@ -660,7 +785,7 @@ export default function Reception({ view = 'arrivals' }) {
               </select>
             </div>
 
-            {paymentMethod !== 'Efectivo' && (
+            {method !== 'Efectivo' && method !== 'Pendiente' && (
               <div className="form-group">
                 <label htmlFor="checkin-reference">Código de aprobación o referencia</label>
                 <input 
@@ -675,7 +800,7 @@ export default function Reception({ view = 'arrivals' }) {
             )}
 
             {checkinError && <p role="alert" className="text-sm mt-2 text-red">{checkinError}</p>}
-            <button type="submit" className="admin-btn admin-btn-primary" style={{marginTop: '15px'}}>Registrar Ingreso (Check-In)</button>
+            <button type="submit" className="admin-btn admin-btn-primary" style={{marginTop: '15px'}} disabled={busy}>Registrar Ingreso (Check-In)</button>
           </form>
         </div>}
 
@@ -694,16 +819,22 @@ export default function Reception({ view = 'arrivals' }) {
                     <div>
                       <h4>Hab. {room.id} - {room.guest}</h4>
                       <p>Salida: {room.checkout}</p>
-                      <p style={{fontSize: '0.8rem', color: '#166534', marginTop: '5px'}}>PIN WiFi: {room.wifiPin}</p>
-                      {room.extras && room.extras.length > 0 && (
+                      <p style={{fontSize: '0.8rem', color: '#166534', marginTop: '5px'}}>
+                        {room.wifiPin ? `PIN WiFi: ${room.wifiPin}` : 'Sin ficha de ingreso: datos, inventario y PIN no entregados.'}
+                      </p>
+                      {!live && room.extras && room.extras.length > 0 && (
                         <p style={{fontSize: '0.8rem', color: '#c23616', fontWeight: 'bold'}}>{pendingExtras(room).length} Consumos Pendientes</p>
                       )}
                     </div>
                     <div style={{ textAlign: 'right' }}>
-                      <p style={{ fontWeight: 'bold' }}>Hospedaje: {accommodationPaid(room).toLocaleString()}</p>
+                      {live ? <>
+                        <p style={{ fontWeight: 'bold' }}>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</p>
+                        <Link className="admin-text-link text-sm" to={`/admin/cash?cuenta=${room.account.id}`}>Cuenta {room.account.reference}</Link>
+                      </> : <p style={{ fontWeight: 'bold' }}>Hospedaje: {accommodationPaid(room).toLocaleString()}</p>}
                       <p style={{ fontSize: '0.8rem' }}>{room.paymentMethod}</p>
                     </div>
                   </div>
+                  {live && room.record && <GuestRecord record={room.record} />}
                   
                   <div style={{ display: 'flex', gap: '5px', width: '100%', flexWrap: 'wrap' }}>
                     <button 
@@ -714,7 +845,7 @@ export default function Reception({ view = 'arrivals' }) {
                       <Printer size={14} /> Imprimir
                     </button>
                     <a 
-                      href={room.guestDetails?.phone ? `https://wa.me/${room.guestDetails.phoneCode.replace('+', '')}${room.guestDetails.phone.replace(/\\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
+                      href={room.guestDetails?.phone ? `https://wa.me/${room.guestDetails.phoneCode.replace('+', '')}${room.guestDetails.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
                       target="_blank"
                       rel="noreferrer"
                       className="admin-btn"
