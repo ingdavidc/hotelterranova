@@ -1,7 +1,9 @@
 import {
   HttpError, badRequest, checkPassword, checkRole, cleanText, normalizeUsername,
 } from '../../server/validation.js';
+import { validateSiteContent } from '../../src/siteContentSchema.js';
 
+const SITE_BODY_LIMIT = 64 * 1024;
 const COOKIE_NAME = '__Host-terranova_session';
 const SESSION_AGE = 8 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
@@ -40,8 +42,8 @@ function requestToken(request) {
   return TOKEN_PATTERN.test(value || '') ? value : null;
 }
 
-async function readBody(request) {
-  if (Number(request.headers.get('Content-Length') || 0) > BODY_LIMIT) {
+async function readBody(request, limit = BODY_LIMIT) {
+  if (Number(request.headers.get('Content-Length') || 0) > limit) {
     throw new HttpError(413, 'La solicitud es demasiado grande.');
   }
   if (!request.body) return {};
@@ -56,7 +58,7 @@ async function readBody(request) {
     const { value, done } = await reader.read();
     if (done) break;
     length += value.byteLength;
-    if (length > BODY_LIMIT) {
+    if (length > limit) {
       await reader.cancel();
       throw new HttpError(413, 'La solicitud es demasiado grande.');
     }
@@ -180,7 +182,7 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     }
 
     const provider = createProvider(env, transport);
-    const body = mutates ? await readBody(request) : {};
+    const body = mutates ? await readBody(request, route === '/api/site-content' ? SITE_BODY_LIMIT : BODY_LIMIT) : {};
     const token = requestToken(request);
     const hash = token ? await hashToken(token) : null;
     const call = (op, args) => provider.call(op, hash, args);
@@ -196,7 +198,44 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       return provider.call(op, hash, args, 'terranova_operations');
     };
 
+    // Las operaciones públicas nunca reenvían la sesión; las del personal la exigen.
+    const publicSite = (op, args) => provider.call(op, null, args, 'terranova_site');
+    const staffSite = (op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, 'terranova_site');
+    };
+    const stayQuery = () => ({
+      checkIn: url.searchParams.get('checkIn'),
+      checkOut: url.searchParams.get('checkOut'),
+      guests: url.searchParams.get('guests'),
+    });
+
     switch (method + ' ' + route) {
+      case 'GET /api/public/availability':
+        return respond(200, await publicSite('availability', stayQuery()));
+      case 'POST /api/public/stay-requests': {
+        const { requestId, mode, checkIn, checkOut, guests, category, guestName, contact } = body;
+        // No se guarda la IP: solo una huella con espacio de nombres para limitar abusos.
+        const clientHash = await hashToken('terranova.stay-request:' + env.SUPABASE_SECRET_KEY + ':'
+          + (request.headers.get('CF-Connecting-IP') || 'sin-ip'));
+        return respond(201, await publicSite('request', {
+          requestId, mode, checkIn, checkOut, guests, category, guestName, contact, clientHash,
+        }));
+      }
+      case 'GET /api/public/content':
+        return respond(200, await publicSite('content', {}));
+      case 'POST /api/site-content': {
+        let content;
+        try { content = validateSiteContent(body.content); } catch (error) { throw badRequest(error.message); }
+        return respond(200, await staffSite('content_save', { mode: body.mode, version: body.version, content }));
+      }
+      case 'GET /api/stay-requests':
+        return respond(200, await staffSite('requests', {}));
+      case 'POST /api/stay-requests': {
+        const { action, ...data } = body;
+        if (!['confirm', 'reject'].includes(action)) throw badRequest('La operación no es válida.');
+        return respond(200, await staffSite('request_' + action, data));
+      }
       case 'GET /api/operations':
         return respond(200, await operations('board', {}));
       case 'POST /api/operations': {

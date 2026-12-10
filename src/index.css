@@ -433,6 +433,75 @@ button {
   flex: 1;
 }
 
+.booking-message,
+.booking-results {
+  max-width: var(--container-max);
+  margin: 0.5rem auto 0;
+  background: #fff;
+  color: var(--color-dark);
+  border-radius: 8px;
+  box-shadow: 0 20px 40px rgba(0, 0, 0, 0.15);
+  padding: 1rem 1.5rem;
+  text-align: left;
+}
+
+.booking-message,
+.booking-error {
+  color: #b91c1c;
+}
+
+/* Ventana sobre la página: los resultados no quedan tapados por la sección siguiente. */
+.booking-results {
+  position: fixed;
+  inset: 110px 5% auto;
+  max-height: calc(100vh - 130px);
+  overflow-y: auto;
+  z-index: 1100;
+  border-top: 4px solid var(--color-primary);
+}
+
+.booking-results h2,
+.booking-results h3 {
+  color: var(--color-secondary);
+  margin: 0.5rem 0;
+}
+
+.booking-results ul {
+  list-style: none;
+  padding: 0;
+}
+
+.booking-results li {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.75rem 0;
+  border-bottom: 1px solid var(--color-gray-100);
+}
+
+.booking-results label {
+  display: block;
+  margin-bottom: 0.75rem;
+}
+
+.booking-results input {
+  display: block;
+  width: 100%;
+  padding: 0.6rem;
+  border: 1px solid var(--color-gray-400);
+  border-radius: 4px;
+  font: inherit;
+}
+
+.booking-close {
+  float: right;
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+
 .booking-field label {
   display: block;
   font-size: 0.75rem;

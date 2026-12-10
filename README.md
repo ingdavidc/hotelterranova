@@ -141,9 +141,22 @@ Reservas, estadías, consumos, inventario, aseo y Caja usan la misma base. Un co
 
 **Sin sesión** el panel sigue mostrando la demostración local. Con sesión, un fallo de red, permisos o migraciones muestra un error y no usa datos locales.
 
-**Límites:** el gestor web, la facturación y la mensajería no hacen parte de este flujo. No hay cambio de habitación, extensión de estadía ni anulación de consumos (el dinero se corrige con devoluciones en Caja). Una salida anticipada libera las noches restantes y mantiene el cargo completo hasta que se ajuste. La salida cobra con un solo medio; para pagos mixtos, registra los abonos en Caja antes.
+**Límites:** la facturación y la mensajería no hacen parte de este flujo. No hay cambio de habitación, extensión de estadía ni anulación de consumos (el dinero se corrige con devoluciones en Caja). Una salida anticipada libera las noches restantes y mantiene el cargo completo hasta que se ajuste. La salida cobra con un solo medio; para pagos mixtos, registra los abonos en Caja antes.
 
 **Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva las tablas. Para bloquear el acceso: `revoke execute on function public.terranova_operations(text, text, jsonb) from service_role;`.
+
+### Web pública conectada
+
+**Instalación:** en este orden y una sola vez cada una: [personal](supabase/migrations/20261209123000_team.sql), [recuperación de acceso](supabase/migrations/20261209223200_staff_password_recovery.sql), [Caja](supabase/migrations/20261209235500_cash_folios.sql), [devoluciones](supabase/migrations/20261210003000_cash_refunds.sql), [reservas](supabase/migrations/20261210010000_reservations.sql), [operación](supabase/migrations/20261210020000_operations.sql) y [web pública](supabase/migrations/20261210021000_public_site.sql). Después despliega Pages. No requiere variables nuevas. La migración de reservas cambió antes de publicarse (ahora define `terranova.free_rooms`): si una base de pruebas ya tenía la versión anterior, recréala.
+
+- **Disponibilidad:** el formulario y los botones **Reservar** de la portada consultan el mismo catálogo que Recepción. Solo muestra categorías, cantidades y precios. En modo `example` se rotula **Disponibilidad de ejemplo**.
+- **Solicitudes:** el visitante deja nombre y un teléfono o correo y recibe una referencia. No ocupa habitación, no cobra y no envía mensajes. En **Llegadas → Solicitudes desde la web**, Recepción o Administración contacta a la persona y confirma en una habitación libre de esa categoría (crea la reserva normal y la vincula) o la rechaza.
+- **Abuso:** máximo 5 solicitudes por origen y 60 en total por hora. Se guarda una huella de la IP, no la IP. Alguien podría agotar el cupo total y bloquear solicitudes legítimas durante esa hora.
+- **Gestor web:** los cambios se ven en otras sesiones solo después de **Guardar y publicar** (solo Administración; al recargar la página). Cada modo tiene su propio contenido. Si nadie ha publicado o falla la carga, se muestra el diseño base. Las fotos son rutas locales o direcciones `https`; no se suben archivos. Las tarjetas de habitaciones no muestran precios: **Consultar tarifa** lleva a la barra de disponibilidad, que usa las tarifas del catálogo. El gestor ya no permite editar el precio; el contenido guardado conserva ese campo por compatibilidad. La edición se habilita cuando termina de cargar el contenido publicado.
+
+**Pendiente:** **Llegadas** muestra a Recepción y Administración las últimas 10 solicitudes decididas (referencia, contacto, resultado y reserva creada), sin acciones. No hay consulta pública del estado de una solicitud, borrado programado de datos de contacto ni textos de política de tratamiento de datos. Defínelos antes de recibir datos reales. El boletín, las redes y los datos de contacto del pie siguen siendo de muestra.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva las tablas. Para bloquear el acceso: `revoke execute on function public.terranova_site(text, text, jsonb) from service_role;`.
 
 ### Abrir el panel de personal
 

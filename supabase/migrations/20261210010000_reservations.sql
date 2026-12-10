@@ -128,6 +128,27 @@ language sql stable set search_path = '' as $$
     'cancelReason', r.cancel_reason);
 $$;
 
+-- Regla única de fechas y disponibilidad: la usan Recepción y la web pública.
+create function terranova.check_stay(p_from date, p_to date) returns void
+language plpgsql stable set search_path = '' as $$
+begin
+  if p_from is null or p_to is null or p_to - p_from not between 1 and 90 then
+    raise exception 'Indica llegada y salida, entre 1 y 90 noches.' using errcode = 'PT400';
+  end if;
+  if p_to <= (now() at time zone 'America/Bogota')::date then
+    raise exception 'La salida debe ser posterior a hoy.' using errcode = 'PT400';
+  end if;
+end $$;
+
+create function terranova.free_rooms(p_mode text, p_from date, p_to date, p_guests integer)
+returns setof terranova.rooms
+language sql stable set search_path = '' as $$
+  select r.* from terranova.rooms r
+  where r.mode = p_mode and r.active and r.capacity >= p_guests
+    and not exists (select 1 from terranova.reservation_nights n
+      where n.room_id = r.id and n.night >= p_from and n.night < p_to);
+$$;
+
 -- ---------- RPC único de reservas ----------
 create function public.terranova_reservations(p_op text, p_token text default null, p_data jsonb default '{}'::jsonb)
 returns jsonb
@@ -187,21 +208,15 @@ begin
     v_from := terranova.jdate(v_data, 'checkIn');
     v_to := terranova.jdate(v_data, 'checkOut');
     v_guests := terranova.jint(v_data, 'guests', 'El número de huéspedes');
-    if v_from is null or v_to is null or v_to - v_from not between 1 and 90 then
-      raise exception 'Indica llegada y salida, entre 1 y 90 noches.' using errcode = 'PT400';
-    end if;
-    if v_to <= (now() at time zone 'America/Bogota')::date then
-      raise exception 'La salida debe ser posterior a hoy.' using errcode = 'PT400';
-    end if;
+    perform terranova.check_stay(v_from, v_to);
     return jsonb_build_object('checkIn', to_char(v_from, 'YYYY-MM-DD'), 'checkOut', to_char(v_to, 'YYYY-MM-DD'),
       'nights', v_to - v_from, 'guests', v_guests, 'currency', 'COP',
       'rooms', (select coalesce(jsonb_agg(
-            terranova.room_json(r) || jsonb_build_object('total', r.nightly_rate * (v_to - v_from))
+            jsonb_build_object('id', r.id, 'code', r.code, 'category', r.category,
+              'capacity', r.capacity, 'nightlyRate', r.nightly_rate, 'active', r.active,
+              'total', r.nightly_rate * (v_to - v_from))
             order by r.nightly_rate, lower(r.code)), '[]'::jsonb)
-        from terranova.rooms r
-        where r.mode = v_mode and r.active and r.capacity >= v_guests
-          and not exists (select 1 from terranova.reservation_nights n
-            where n.room_id = r.id and n.night >= v_from and n.night < v_to)));
+        from terranova.free_rooms(v_mode, v_from, v_to, v_guests) r));
 
   elsif p_op = 'reservations' then
     v_from := terranova.jdate(v_data, 'from');
@@ -333,5 +348,6 @@ end $$;
 revoke all on function public.terranova_reservations(text, text, jsonb) from public, anon, authenticated;
 grant execute on function public.terranova_reservations(text, text, jsonb) to service_role;
 revoke all on function terranova.reservation_guard(), terranova.reservation_sync_nights(),
-  terranova.room_json(terranova.rooms), terranova.reservation_json(terranova.reservations)
+  terranova.room_json(terranova.rooms), terranova.reservation_json(terranova.reservations),
+  terranova.check_stay(date, date), terranova.free_rooms(text, date, date, integer)
   from public, anon, authenticated, service_role;

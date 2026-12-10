@@ -4,6 +4,7 @@ import AdminDialog from './AdminDialog';
 import { METHODS, createCashSender, money } from './cashLedger.js';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
+import StayRequests from './StayRequests.jsx';
 
 // `path` y `method` viajan en el cuerpo para que la clave de reintento distinga cada operación.
 const send = createCashSender(({ path, method = 'POST', requestId, ...body }) =>
@@ -154,6 +155,7 @@ function Arrivals({ board, open, version }) {
   };
   return (
     <>
+      <StayRequests key={'requests-' + version} open={open} version={version} />
       <section className="admin-panel">
         <h2>Llegadas y reservas pendientes de ingreso</h2>
         <ShiftNotice shift={board.shift} />

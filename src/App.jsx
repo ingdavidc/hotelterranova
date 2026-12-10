@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import { Calendar, Users, MapPin, ChevronRight, Menu, X, Star, Wind, Wifi, Coffee, Lock, ChevronLeft, MessageCircle } from 'lucide-react';
+import { MapPin, ChevronRight, Menu, X, Star, Wind, Wifi, Coffee, Lock, ChevronLeft, MessageCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSiteContent } from './context/SiteContentContext.js';
 import { serviceIcons } from './serviceIcons';
+import BookingBar from './BookingBar.jsx';
+import { isSafeImageUrl } from './siteContentSchema.js';
 
 // Helper component para renderizar iconos dinámicamente desde un string
 const DynamicIcon = ({ name, size, className }) => {
@@ -27,7 +29,16 @@ export default function App() {
     return () => window.removeEventListener('scroll', handleScroll);
   }, []);
 
+  const goToBooking = () => {
+    setIsMobileMenuOpen(false);
+    document.getElementById('reservar')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    document.getElementById('booking-check-in')?.focus({ preventScroll: true });
+  };
+
   const openGallery = (room) => {
+    const images = (room.images || []).filter(isSafeImageUrl);
+    if (!images.length) return;
+    room = { ...room, images };
     setSelectedGalleryRoom(room);
     setCurrentImageIndex(0);
   };
@@ -57,7 +68,7 @@ export default function App() {
             <a href="#habitaciones" className="nav-link">Habitaciones</a>
             <a href="#servicios" className="nav-link">Servicios</a>
             <a href="#contacto" className="nav-link">Contacto</a>
-            <button className="btn btn--primary header__btn">Reservar</button>
+            <button type="button" className="btn btn--primary header__btn" onClick={goToBooking}>Reservar</button>
           </nav>
           <button className="header__menu-btn" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
             {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
@@ -68,14 +79,14 @@ export default function App() {
             <a href="#el-hotel" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)}>El Hotel</a>
             <a href="#habitaciones" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)}>Habitaciones</a>
             <a href="#servicios" className="mobile-nav-link" onClick={() => setIsMobileMenuOpen(false)}>Servicios</a>
-            <button className="btn btn--primary btn--mobile">Reservar Ahora</button>
+            <button type="button" className="btn btn--primary btn--mobile" onClick={goToBooking}>Reservar Ahora</button>
           </div>
         )}
       </header>
 
       {/* HERO SECTION */}
       <section className="hero">
-        <div className="hero__background" style={{ backgroundImage: `url("${heroContent.backgroundImage}")` }}>
+        <div className="hero__background" style={{ backgroundImage: `url("${isSafeImageUrl(heroContent.backgroundImage) ? heroContent.backgroundImage : '/hotel.jpg'}")` }}>
           <div className="hero__overlay"></div>
         </div>
         <div className="hero__content">
@@ -91,39 +102,7 @@ export default function App() {
         </div>
 
         {/* BOOKING BAR */}
-        <div className="booking-bar-wrapper">
-          <div className="booking-bar">
-            <div className="booking-field">
-              <label>Llegada</label>
-              <div className="input-wrapper">
-                <Calendar className="input-icon" size={20} />
-                <input type="date" className="booking-input" />
-              </div>
-            </div>
-            <div className="booking-field">
-              <label>Salida</label>
-              <div className="input-wrapper">
-                <Calendar className="input-icon" size={20} />
-                <input type="date" className="booking-input" />
-              </div>
-            </div>
-            <div className="booking-field">
-              <label>Huéspedes</label>
-              <div className="input-wrapper">
-                <Users className="input-icon" size={20} />
-                <select className="booking-input booking-select">
-                  <option>1 Adulto</option>
-                  <option>2 Adultos</option>
-                  <option>2 Adultos, 1 Niño</option>
-                  <option>2 Adultos, 2 Niños</option>
-                </select>
-              </div>
-            </div>
-            <div className="booking-action">
-              <button className="btn btn--dark btn--full">Ver Disponibilidad</button>
-            </div>
-          </div>
-        </div>
+        <BookingBar />
       </section>
 
       {/* ABOUT SECTION */}
@@ -158,10 +137,11 @@ export default function App() {
               <div key={room.id} className={`room-card ${room.isPopular ? 'room-card--featured' : ''}`}>
                 {room.isPopular && <div className="room-card__badge">Más Popular</div>}
                 <div className="room-card__image-wrapper" onClick={() => openGallery(room)} style={{cursor: 'pointer'}}>
-                  <img src={room.images && room.images.length > 0 ? room.images[0] : ''} alt={room.title} className="room-card__image" />
-                  <div className="room-card__price">{room.price}</div>
+                  <img src={room.images?.find(isSafeImageUrl) || '/hotel.jpg'} alt={room.title} className="room-card__image" />
+                  <button type="button" className="room-card__price" style={{ border: 0, cursor: 'pointer' }}
+                    onClick={event => { event.stopPropagation(); goToBooking(); }}>Consultar tarifa</button>
                   <div style={{position: 'absolute', bottom: '10px', right: '10px', background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: '12px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px'}}>
-                    <span>{room.images ? room.images.length : 0} fotos</span>
+                    <span>{room.images?.filter(isSafeImageUrl).length || 0} fotos</span>
                   </div>
                 </div>
                 <div className="room-card__content">

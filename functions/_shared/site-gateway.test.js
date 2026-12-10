@@ -1,0 +1,55 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { handleTeamRequest } from './team-gateway.js';
+import { isSafeImageUrl } from '../../src/siteContentSchema.js';
+
+const ORIGIN = 'https://terranova-test.pages.dev';
+const ENV = {
+  SUPABASE_URL: 'https://project-example.supabase.co',
+  SUPABASE_PUBLISHABLE_KEY: 'sb_publishable_fixture',
+  SUPABASE_SECRET_KEY: 'sb_secret_fixture',
+};
+
+function call(route, { method = 'GET', body, origin = ORIGIN, headers = {} } = {}) {
+  const calls = [];
+  const request = new Request(ORIGIN + route, {
+    method,
+    headers: { Origin: origin, ...(body && { 'Content-Type': 'application/json' }), ...headers },
+    body: body && JSON.stringify(body),
+  });
+  const send = async (address, options) => {
+    calls.push(JSON.parse(options.body));
+    return Response.json({ ok: true });
+  };
+  return handleTeamRequest(request, ENV, send).then(response => ({ status: response.status, calls }));
+}
+
+test('la solicitud pública exige el mismo origen y no reenvía la IP ni campos extra', async () => {
+  const options = { method: 'POST', body: { guestName: 'Ficticio', clientHash: 'falso', status: 'confirmed' } };
+  const foreign = await call('/api/public/stay-requests', { ...options, origin: 'https://otro.example.com' });
+  assert.equal(foreign.status, 403);
+  assert.equal(foreign.calls.length, 0);
+
+  const sent = await call('/api/public/stay-requests', { ...options, headers: { 'CF-Connecting-IP': '203.0.113.7' } });
+  assert.equal(sent.status, 201);
+  assert.equal(sent.calls[0].p_token, null);
+  assert.match(sent.calls[0].p_data.clientHash, /^[a-f0-9]{64}$/);
+  assert.equal(sent.calls[0].p_data.status, undefined);
+  assert.doesNotMatch(JSON.stringify(sent.calls), /203\.0\.113\.7/);
+});
+
+test('solicitudes y publicación del personal exigen sesión; el cuerpo público está acotado', async () => {
+  assert.equal((await call('/api/stay-requests')).status, 401);
+  const large = await call('/api/public/stay-requests', { method: 'POST', body: { guestName: 'x'.repeat(20000) } });
+  assert.equal(large.status, 413);
+  const invalid = await call('/api/site-content', { method: 'POST', body: { content: {} } });
+  assert.equal(invalid.status, 400);
+  assert.equal(invalid.calls.length, 0);
+});
+
+test('las imágenes solo admiten rutas locales o https sin código', () => {
+  for (const url of ['/hotel.jpg', 'https://images.example.com/a.jpg?w=800&q=80']) assert.ok(isSafeImageUrl(url), url);
+  for (const url of ['//otro.example.com/a.jpg', 'http://example.com/a.jpg', 'javascript:alert(1)', '/a.jpg")', '/a b.jpg', '/\\otro']) {
+    assert.equal(isSafeImageUrl(url), false, url);
+  }
+});
