@@ -3,6 +3,7 @@ import AdminLayout from './AdminLayout';
 import CashDesk from './CashDesk';
 import Dashboard from './Dashboard';
 import Housekeeping, { Availability, RoomStatus } from './Housekeeping';
+import Managed from './HotelOperations';
 import InventoryManager from './InventoryManager';
 import Reception from './Reception';
 import RoomsManager from './RoomsManager';
@@ -15,15 +16,15 @@ import StaffAccount from './StaffAccount';
 import { MODULES } from './roles.js';
 
 const screens = {
-  rooms: <RoomsManager />,
-  inventory: <InventoryManager />,
+  rooms: <Managed view="rooms" demo={<RoomsManager />} />,
+  inventory: <Managed view="inventory" demo={<InventoryManager />} />,
   website: <SiteManager />,
-  arrivals: <Reception key="arrivals" view="arrivals" />,
-  departures: <Reception key="departures" view="departures" />,
-  availability: <Availability />,
+  arrivals: <Managed view="arrivals" demo={<Reception key="arrivals" view="arrivals" />} />,
+  departures: <Managed view="departures" demo={<Reception key="departures" view="departures" />} />,
+  availability: <Managed view="availability" demo={<Availability />} />,
   cash: <CashDesk />,
-  housekeeping: <Housekeeping />,
-  housekeepingRooms: <RoomStatus />,
+  housekeeping: <Managed view="housekeeping" demo={<Housekeeping />} />,
+  housekeepingRooms: <Managed view="housekeepingRooms" demo={<RoomStatus />} />,
   staff: <StaffDirectory />,
   shifts: <StaffShifts key="team" />,
   myShifts: <StaffShifts key="personal" personal />,
@@ -44,7 +45,7 @@ function PanelRoutes({ user, signOut, signOutError }) {
   return (
     <Routes>
       <Route element={<AdminLayout key={user?.id ?? 'demo'} user={user} signOut={signOut} signOutError={signOutError} />}>
-        <Route index element={<Dashboard />} />
+        <Route index element={<Managed view="dashboard" demo={<Dashboard />} />} />
         {Object.entries(screens).map(([id, screen]) => (
           <Route
             key={id}

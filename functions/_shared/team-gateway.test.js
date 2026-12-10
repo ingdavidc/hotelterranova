@@ -260,6 +260,65 @@ test('caja conserva el rechazo de permisos y señala la migración pendiente sin
   }
 });
 
+test('reservas enruta cada recurso al RPC propio con la sesión y el id de la ruta', async () => {
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_reservations');
+    assert.match(step.body.p_token, /^[a-f0-9]{64}$/);
+    assert.notEqual(step.body.p_token, SESSION);
+    return rpcResult({ ok: true });
+  });
+  const cases = [
+    ['/api/rooms', {}, 200, 'rooms', {}],
+    ['/api/rooms', { method: 'POST', body: { code: 'F-1' } }, 201, 'room_create', { code: 'F-1' }],
+    ['/api/rooms/7', { method: 'PATCH', body: { id: 99, active: false } }, 200, 'room_update', { id: 7, active: false }],
+    ['/api/availability?checkIn=2099-03-10&checkOut=2099-03-12&guests=2', {}, 200, 'availability',
+      { checkIn: '2099-03-10', checkOut: '2099-03-12', guests: '2' }],
+    ['/api/reservations?from=2099-03-01&to=2099-03-31', {}, 200, 'reservations',
+      { from: '2099-03-01', to: '2099-03-31', status: null }],
+    ['/api/reservations', { method: 'POST', body: { roomId: 7 } }, 201, 'confirm', { roomId: 7 }],
+    ['/api/reservations/5/cancel', { method: 'POST', body: { id: 99, reason: 'Motivo ficticio' } }, 200, 'cancel',
+      { id: 5, reason: 'Motivo ficticio' }],
+  ];
+  for (const [route, options, status, op, data] of cases) {
+    const response = await handleTeamRequest(prepareRequest(route, { ...options, session: SESSION }), ENV, fake.send);
+    assert.equal(response.status, status);
+    assert.equal(fake.calls.at(-1).body.p_op, op);
+    assert.deepEqual(fake.calls.at(-1).body.p_data, data);
+  }
+});
+
+test('operación del hotel enruta consulta y acciones, y rechaza sin sesión o con acción ajena', async () => {
+  const seen = [];
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_operations');
+    seen.push([step.body.p_op, step.body.p_data]);
+    return rpcResult({ ok: true });
+  });
+  const call = (options) => handleTeamRequest(prepareRequest('/api/operations', options), ENV, fake.send);
+  assert.equal((await call({ session: SESSION })).status, 200);
+  assert.equal((await call({ method: 'POST', session: SESSION, body: { action: 'check_in', reservationId: 3 } })).status, 200);
+  assert.deepEqual(seen, [['board', {}], ['check_in', { reservationId: 3 }]]);
+  assert.equal((await call({})).status, 401);
+  assert.equal((await call({ method: 'POST', session: SESSION, body: { action: 'board' } })).status, 400);
+  assert.equal(seen.length, 2);
+});
+
+test('reservas rechaza sin sesión y desde un origen ajeno antes del RPC', async () => {
+  const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
+  const cases = [
+    ['/api/rooms', {}, 401],
+    ['/api/availability', {}, 401],
+    ['/api/reservations', {}, 401],
+    ['/api/reservations', { method: 'POST', body: { roomId: 1 } }, 401],
+    ['/api/reservations/1/cancel', { method: 'POST', body: { reason: 'Motivo ficticio' } }, 401],
+    ['/api/rooms/1', { method: 'PATCH', body: { active: false } }, 401],
+    ['/api/reservations', { method: 'POST', session: SESSION, origin: 'https://otro.example', body: { roomId: 1 } }, 403],
+  ];
+  for (const [route, options, status] of cases) {
+    assert.equal((await handleTeamRequest(prepareRequest(route, options), ENV, fake.send)).status, status);
+  }
+});
+
 test('una solicitud originada fuera del panel se rechaza antes de consultar al proveedor', async () => {
   const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
   const response = await handleTeamRequest(prepareRequest('/api/logout', { method: 'POST', origin: 'https://otro.example' }), ENV, fake.send);

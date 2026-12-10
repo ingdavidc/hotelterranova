@@ -11,6 +11,10 @@ const CASH_ACTIONS = [
   'fund_in', 'outflow_request', 'outflow_decide', 'refund_request', 'refund_decide',
 ];
 
+const OPERATION_ACTIONS = [
+  'account_open', 'check_in', 'consume', 'check_out', 'room_clean', 'item_create', 'item_update', 'item_restock',
+];
+
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
 
@@ -181,8 +185,25 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     const hash = token ? await hashToken(token) : null;
     const call = (op, args) => provider.call(op, hash, args);
     const recovery = (op, args) => provider.call(op, hash, args, 'terranova_password_recovery');
+    // El RPC autoriza cada operación por sesión y perfil; sin cookie ni siquiera se consulta.
+    const reservations = (op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, 'terranova_reservations');
+    };
+
+    const operations = (op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, 'terranova_operations');
+    };
 
     switch (method + ' ' + route) {
+      case 'GET /api/operations':
+        return respond(200, await operations('board', {}));
+      case 'POST /api/operations': {
+        const { action, ...data } = body;
+        if (!OPERATION_ACTIONS.includes(action)) throw badRequest('La operación no es válida.');
+        return respond(200, await operations(action, data));
+      }
       case 'POST /api/password-recovery':
         await provider.call('request', null, { username: normalizeUsername(body.username) }, 'terranova_password_recovery');
         return respond(202, { ok: true });
@@ -266,7 +287,27 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         if (!CASH_ACTIONS.includes(action)) throw badRequest('La operación de caja no es válida.');
         return respond(200, await provider.call(action, hash, data, 'terranova_cash_v2'));
       }
+      case 'GET /api/rooms':
+        return respond(200, await reservations('rooms', {}));
+      case 'POST /api/rooms':
+        return respond(201, await reservations('room_create', body));
+      case 'GET /api/availability':
+        return respond(200, await reservations('availability', {
+          checkIn: url.searchParams.get('checkIn'),
+          checkOut: url.searchParams.get('checkOut'),
+          guests: url.searchParams.get('guests'),
+        }));
+      case 'GET /api/reservations':
+        return respond(200, await reservations('reservations', {
+          ...shiftRange(url), status: url.searchParams.get('status'),
+        }));
+      case 'POST /api/reservations':
+        return respond(201, await reservations('confirm', body));
       default: {
+        const roomId = method === 'PATCH' && /^\/api\/rooms\/(\d{1,9})$/.exec(route)?.[1];
+        if (roomId) return respond(200, await reservations('room_update', { ...body, id: Number(roomId) }));
+        const cancelId = method === 'POST' && /^\/api\/reservations\/(\d{1,9})\/cancel$/.exec(route)?.[1];
+        if (cancelId) return respond(200, await reservations('cancel', { ...body, id: Number(cancelId) }));
         const staffId = method === 'PATCH' && /^\/api\/staff\/(\d{1,12})$/.exec(route)?.[1];
         if (staffId) {
           const data = validateStaff(body);

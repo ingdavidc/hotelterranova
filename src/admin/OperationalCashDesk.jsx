@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
 import AdminDialog from './AdminDialog';
 import { AccountSearch, Receivables, RefundForm, Refunds, TodayCollections } from './CashPanels.jsx';
 import { ENTRY_TYPES, METHODS, STATUSES, createCashSender, money, shiftReportCsv } from './cashLedger.js';
@@ -303,7 +304,12 @@ export default function OperationalCashDesk({ user, fallback }) {
   const [version, setVersion] = useState(0);
   const resource = useStaffResource('/cash');
   const [dialog, setDialog] = useState(null);
-  const [account, setAccount] = useState({ id: null, intent: null });
+  // Enlace directo desde una estadía: ?cuenta=<id>. El servidor valida permiso y modo.
+  const [searchParams] = useSearchParams();
+  const [account, setAccount] = useState(() => {
+    const linked = searchParams.get('cuenta') || '';
+    return { id: /^\d{1,9}$/.test(linked) ? Number(linked) : null, intent: null };
+  });
   const [reportId, setReportId] = useState(null);
   const [notice, setNotice] = useState('');
 

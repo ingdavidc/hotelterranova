@@ -75,6 +75,76 @@ Después aplica una sola vez la [migración de devoluciones](supabase/migrations
 
 **Retirar toda la Caja:** deja las tablas `terranova.cash_*` en la base; no es necesario borrar datos. Para bloquear además el acceso: `revoke execute on function public.terranova_cash(text, text, jsonb) from service_role;` y `revoke execute on function public.terranova_cash_v2(text, text, jsonb) from service_role;`.
 
+### Reservas y disponibilidad
+
+PostgreSQL en Supabase es la fuente de verdad de habitaciones y reservas. Las pantallas se describen en «Operación integrada»; las habitaciones de la demostración no son datos operativos.
+
+**Instalación:** aplica una sola vez la [migración de reservas](supabase/migrations/20261210010000_reservations.sql), después de las migraciones de personal y de caja y antes de desplegar Pages. No crea habitaciones ni reservas.
+
+**Endpoints.** Todos exigen la sesión del personal. Los `POST` y `PATCH` exigen además el mismo origen, JSON y un `requestId` (UUID) nuevo por cada operación. Los valores van en pesos colombianos enteros.
+
+| Endpoint | Perfil | Datos |
+| --- | --- | --- |
+| `GET /api/rooms` | Administración, Recepción | Catálogo completo, incluidas las inactivas. |
+| `POST /api/rooms` | Administración | `requestId`, `code`, `category`, `capacity` (1 a 20), `nightlyRate`. |
+| `PATCH /api/rooms/{id}` | Administración | `requestId`, `category`, `capacity`, `nightlyRate`, `active` (se envían todos). El código no cambia. |
+| `GET /api/availability?checkIn=AAAA-MM-DD&checkOut=AAAA-MM-DD&guests=N` | Administración, Recepción | Habitaciones libres con capacidad suficiente, tarifa por noche y total. |
+| `GET /api/reservations?from=AAAA-MM-DD&to=AAAA-MM-DD&status=` | Administración, Recepción | Estadías con alguna noche en el rango (máximo 366 días). `status` es opcional: `confirmed` o `cancelled`. Devuelve hasta 200; `truncated: true` pide acortar el rango. |
+| `POST /api/reservations` | Administración, Recepción | `requestId`, `roomId`, `checkIn`, `checkOut`, `guests`, `guestName`, `expectedNightlyRate`. |
+| `POST /api/reservations/{id}/cancel` | Administración, Recepción | `requestId`, `reason` (5 a 200 caracteres). |
+
+**Reglas:**
+
+- La noche de salida no se ocupa: una llegada puede coincidir con la salida anterior. Cada estadía tiene de 1 a 90 noches y su salida debe ser posterior a hoy (hora de Bogotá); así se pueden cargar las estadías en curso.
+- Cada habitación admite una sola reserva activa por noche. La base lo garantiza con una clave única por habitación y noche, incluso ante confirmaciones simultáneas.
+- Hay una sola tarifa base por habitación, sin impuestos ni temporadas. Si `expectedNightlyRate` ya no coincide, la confirmación se rechaza (409) y hay que cotizar de nuevo. La reserva conserva el precio confirmado.
+- Reintenta una operación fallida con el mismo `requestId` y los mismos datos: no se duplica. Reutilizarlo con otros datos devuelve 409.
+- Cancelar libera las noches y conserva la reserva con responsable, fecha y motivo. Las reservas no se editan ni se eliminan. Esta fase solo registra cancelaciones, así que un cambio de fechas, habitación o precio todavía no tiene flujo.
+- Desactivar una habitación o cambiar su capacidad no modifica las reservas ya confirmadas.
+
+**Carga inicial:** con la sesión de Administración, crea cada habitación real con `POST /api/rooms`. Después, registra las reservas vigentes y futuras al precio del catálogo con `POST /api/reservations`. Las reservas pactadas a otro precio necesitan un flujo de carga autorizado en una entrega posterior, y esta fase no las registra. No hay importación desde Excel.
+
+Ejemplo con datos ficticios, desde la consola del navegador con la sesión iniciada en el sitio:
+
+```js
+await fetch('/api/rooms', {
+  method: 'POST',
+  headers: { 'Content-Type': 'application/json' },
+  body: JSON.stringify({ requestId: crypto.randomUUID(), code: 'F-101', category: 'Ficticia doble', capacity: 2, nightlyRate: 150000 }),
+}).then(response => response.json());
+```
+
+Todos los `POST` y `PATCH` de habitaciones y reservas envían además `mode` (`example` o `real`), igual al modo de Caja.
+
+**Límites de la API de reservas:** sin tarifas por temporada, acceso público, WhatsApp ni IA. El ingreso, la salida y los cobros están en la operación integrada.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages. Deja las tablas en la base. Para bloquear además el acceso: `revoke execute on function public.terranova_reservations(text, text, jsonb) from service_role;`.
+
+### Operación integrada (con sesión del personal)
+
+Reservas, estadías, consumos, inventario, aseo y Caja usan la misma base. Un cobro hecho en la salida aparece en la Caja del día.
+
+**Instalación:** en este orden y una sola vez cada una: personal, Caja, devoluciones, [reservas](supabase/migrations/20261210010000_reservations.sql) y [operación](supabase/migrations/20261210020000_operations.sql). Después despliega Pages. Ninguna crea habitaciones, productos ni reservas, ni copia datos de la demostración.
+
+**Recorrido:**
+
+1. Administración crea las habitaciones (**Habitaciones**) y los productos o servicios (**Inventario**).
+2. Recepción consulta disponibilidad y reserva en **Llegadas**. Si hay anticipo, usa **Abrir cuenta para anticipo** y lo registra en Caja.
+3. **Registrar ingreso** carga el hospedaje en la cuenta de la reserva (la del anticipo, si ya se abrió) y permite cobrar en ese momento todo lo que falte. Exige que la habitación esté en servicio, libre y limpia. No agregues el hospedaje a mano en esa cuenta. Un hospedaje mayor de $1.000.000.000 se carga en varias líneas y se cobra desde Caja.
+
+   Cada reserva queda vinculada a su cuenta. La referencia suele ser `R-<reserva>`; si una cuenta manual ya la usa, se agrega un sufijo (`R-<reserva>-2`) y la manual no se toca. La cuenta de una reserva vigente solo se cierra al registrar la salida. Para cancelar una reserva, su saldo debe estar en cero y sin devoluciones pendientes: devuelve primero los anticipos en Caja. Después de cancelar, la cuenta se puede cerrar.
+4. En **Estadías y salidas** se agregan consumos, pendientes o pagados al momento. El precio y las existencias salen del inventario.
+5. **Registrar salida** cobra el saldo (requiere un turno de caja propio, o ser Administración), cierra la cuenta y deja la habitación pendiente de aseo, todo en una sola operación.
+6. Aseo la marca limpia. Solo ve habitaciones y su estado, sin huéspedes ni dinero.
+
+**Modo ejemplo:** Caja inicia en `example`; todo lo creado queda marcado así y no se ve en modo `real`. Los registros de ejemplo se conservan en la base. Para operar de verdad, cierra el turno y cambia `terranova.cash_config.mode` a `real`.
+
+**Sin sesión** el panel sigue mostrando la demostración local. Con sesión, un fallo de red, permisos o migraciones muestra un error y no usa datos locales.
+
+**Límites:** el gestor web, la facturación y la mensajería no hacen parte de este flujo. No hay cambio de habitación, extensión de estadía ni anulación de consumos (el dinero se corrige con devoluciones en Caja). Una salida anticipada libera las noches restantes y mantiene el cargo completo hasta que se ajuste. La salida cobra con un solo medio; para pagos mixtos, registra los abonos en Caja antes.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva las tablas. Para bloquear el acceso: `revoke execute on function public.terranova_operations(text, text, jsonb) from service_role;`.
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.
@@ -114,7 +184,7 @@ En la demostración estática la preferencia de perfil se conserva en la pestañ
 | Caja | El hospedaje se registra al ingreso, los consumos se cobran al guardar o al cerrar y el tablero informa la jornada de Bogotá. Faltan anticipos, pagos divididos, reversos y cierre por turno. |
 | Habitaciones y aseo | Estados de ocupación, aseo y mantenimiento, con bloqueo de ingreso para habitaciones sucias. El selector manual de ocupación aún puede eludir el flujo de recepción. Faltan tareas de aseo con responsable y tiempos. |
 | Inventario | Catálogo de productos y servicios, ajustes manuales de stock y descuento validado en el carrito. Faltan un historial de movimientos y trazabilidad de compras, pérdidas y devoluciones. |
-| Sitio y reservas | Catálogo público, galería y CMS de demostración. La barra de disponibilidad es visual y todavía carece de flujo de solicitud o confirmación de reserva. |
+| Sitio y reservas | Catálogo público, galería y CMS de demostración. El backend de habitaciones, disponibilidad, reservas y cancelaciones está en Supabase y todavía no tiene pantalla. Falta la interfaz de recepción, un flujo público de solicitud y la carga de reservas pactadas a otro precio. La barra de disponibilidad del sitio sigue siendo visual. |
 | Datos y acceso | Cuentas individuales, perfiles autorizados en el servidor para personal, almacenamiento persistente de personal y turnos, y bitácora del equipo. La operación hotelera sigue en memoria. |
 | Diseño y entrega | Navegación adaptable, diálogos con teclado, carga diferida del panel, comprobación estática y pruebas unitarias. Falta integrar estas verificaciones en CI y automatizar el recorrido de navegador. |
 
