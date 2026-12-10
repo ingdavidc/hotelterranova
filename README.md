@@ -45,6 +45,28 @@ La prueba local de la migración ejecuta PostgreSQL en memoria con un esquema m�
 
 Aplica en el SQL Editor de Supabase, una sola vez y después de la migración de personal, la [migración de recuperación de acceso](supabase/migrations/20261209223200_staff_password_recovery.sql). Aplica la migración antes de desplegar Pages para habilitar las solicitudes y el restablecimiento desde Personal. El servidor local crea su tabla al iniciar.
 
+### Caja y folios
+
+Con una cuenta de Administración o Recepción sobre Pages y Supabase, **Caja del día** guarda turnos y folios en PostgreSQL. La demostración estática y el servidor local con SQLite conservan la vista anterior, rotulada **Demostración local**.
+
+**Instalación:** aplica una sola vez la [migración de caja](supabase/migrations/20261209235500_cash_folios.sql), después de la migración de personal y antes de desplegar Pages. Si falta, Caja muestra un error.
+
+**Datos de ejemplo:** el servidor inicia en modo `example`. La pantalla muestra **MODO EJEMPLO**, y cada turno, folio, movimiento y reporte CSV queda marcado como ejemplo. El navegador no puede cambiar el modo.
+
+**Paso futuro a datos reales** (solo cuando el titular lo autorice): cierra el turno abierto y ejecuta en SQL Editor `update terranova.cash_config set mode = 'real';`. Los registros de ejemplo se conservan, dejan de mostrarse y no pueden recibir cargos ni pagos reales. El cambio no borra nada ni afecta cuentas o credenciales.
+
+**Uso:**
+
+- Hay una sola caja física y un turno abierto a la vez. Se abre con el efectivo contado. Recepción opera y consulta solo sus turnos; Administración revisa todos y puede cerrar cualquiera.
+- Efectivo esperado = fondo inicial + pagos en efectivo + entradas de fondo − egresos − retiros confirmados. Tarjeta y transferencia o billetera se informan aparte. Las entradas de fondo las registra Administración.
+- Un egreso o retiro a caja fuerte queda pendiente hasta que Administración confirma la entrega o lo rechaza. El cierre exige decidir los pendientes y justificar cualquier diferencia. Un turno cerrado no se modifica.
+- Los folios se crean a mano con una referencia de reserva o estadía y se comparten entre Recepción y Administración. Un anticipo queda a favor y se descuenta de los cargos posteriores. Un pago admite de 1 a 10 medios y no puede superar el saldo. El folio se liquida con saldo cero.
+- Cada operación lleva un identificador único. Un reintento después de un fallo de conexión reutiliza su identificador dentro de la misma pestaña, incluso tras recargar. Si cambias de pestaña o dispositivo, consulta los movimientos antes de repetir la operación.
+
+**Límites de esta fase:** no hay integración con las reservas, habitaciones ni consumos de la demostración; tampoco anulaciones, correcciones, devoluciones, reclamos, procesamiento de pagos ni facturación DIAN. Un anticipo mayor que los cargos deja el folio abierto. No escribas datos de tarjetas. Los listados muestran hasta 100 folios, 30 turnos y 30 solicitudes; el detalle de un folio, sus últimos 500 movimientos.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages. Deja las tablas `terranova.cash_*` en la base; no es necesario borrar datos. Para bloquear además el acceso: `revoke execute on function public.terranova_cash(text, text, jsonb) from service_role;`.
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.

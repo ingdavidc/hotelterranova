@@ -6,6 +6,10 @@ const COOKIE_NAME = '__Host-terranova_session';
 const SESSION_AGE = 8 * 60 * 60;
 const BODY_LIMIT = 16 * 1024;
 const TOKEN_PATTERN = /^[a-f0-9]{64}$/;
+const CASH_ACTIONS = [
+  'shift_open', 'shift_close', 'folio_open', 'charge_add', 'payment_add', 'folio_settle',
+  'fund_in', 'outflow_request', 'outflow_decide',
+];
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
@@ -242,6 +246,20 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         return respond(201, await call('shift_create', body));
       case 'GET /api/audit':
         return respond(200, await call('audit_list'));
+      case 'GET /api/cash': {
+        if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+        const folio = url.searchParams.get('folioId');
+        const shift = url.searchParams.get('shiftId');
+        const op = folio ? 'folio' : shift ? 'shift_report' : 'overview';
+        const id = folio || shift;
+        return respond(200, await provider.call(op, hash, id ? { id } : {}, 'terranova_cash'));
+      }
+      case 'POST /api/cash': {
+        if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+        const { action, ...data } = body;
+        if (!CASH_ACTIONS.includes(action)) throw badRequest('La operación de caja no es válida.');
+        return respond(200, await provider.call(action, hash, data, 'terranova_cash'));
+      }
       default: {
         const staffId = method === 'PATCH' && /^\/api\/staff\/(\d{1,12})$/.exec(route)?.[1];
         if (staffId) {

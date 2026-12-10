@@ -214,6 +214,42 @@ test('el reset cierra únicamente la solicitud observada tras un cambio confirma
   }
 });
 
+test('caja enruta lecturas y acciones conocidas al RPC propio con la sesión', async () => {
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_cash');
+    assert.match(step.body.p_token, /^[a-f0-9]{64}$/);
+    return rpcResult({ ok: true });
+  });
+  for (const route of ['/api/cash', '/api/cash?folioId=3', '/api/cash?shiftId=4']) {
+    assert.equal((await handleTeamRequest(prepareRequest(route, { session: SESSION }), ENV, fake.send)).status, 200);
+  }
+  const body = { action: 'shift_open', requestId: AUTH_ID, mode: 'example', openingAmount: 0 };
+  assert.equal((await handleTeamRequest(prepareRequest('/api/cash', { method: 'POST', session: SESSION, body }), ENV, fake.send)).status, 200);
+  assert.deepEqual(fake.calls.map(step => step.body.p_op), ['overview', 'folio', 'shift_report', 'shift_open']);
+  assert.deepEqual(fake.calls[3].body.p_data, { requestId: AUTH_ID, mode: 'example', openingAmount: 0 });
+});
+
+test('caja rechaza sin sesión, origen ajeno y acciones desconocidas antes del RPC', async () => {
+  const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
+  const cases = [
+    [{}, 401],
+    [{ method: 'POST', body: { action: 'shift_open' } }, 401],
+    [{ method: 'POST', session: SESSION, origin: 'https://otro.example', body: { action: 'shift_open' } }, 403],
+    [{ method: 'POST', session: SESSION, body: { action: 'overview' } }, 400],
+  ];
+  for (const [options, status] of cases) {
+    assert.equal((await handleTeamRequest(prepareRequest('/api/cash', options), ENV, fake.send)).status, status);
+  }
+});
+
+test('caja conserva el rechazo de permisos y señala la migración pendiente sin responder 404', async () => {
+  for (const [code, status] of [['PT403', 403], ['PGRST202', 503]]) {
+    const fake = transport(() => Response.json({ code, message: 'Rechazado' }, { status: 400 }));
+    const response = await handleTeamRequest(prepareRequest('/api/cash', { session: SESSION }), ENV, fake.send);
+    assert.equal(response.status, status);
+  }
+});
+
 test('una solicitud originada fuera del panel se rechaza antes de consultar al proveedor', async () => {
   const fake = transport(() => assert.fail('No se debería invocar el proveedor.'));
   const response = await handleTeamRequest(prepareRequest('/api/logout', { method: 'POST', origin: 'https://otro.example' }), ENV, fake.send);
