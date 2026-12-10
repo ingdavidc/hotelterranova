@@ -38,6 +38,14 @@ test('la solicitud pública exige el mismo origen y no reenvía la IP ni campos 
   assert.doesNotMatch(JSON.stringify(sent.calls), /203\.0\.113\.7/);
 });
 
+test('la solicitud pública reenvía los servicios elegidos solo cuando llegan', async () => {
+  const send = body => call('/api/public/stay-requests', { method: 'POST', body: { guestName: 'Ficticio', ...body } });
+  assert.equal('amenities' in (await send({})).calls[0].p_data, false);
+  for (const amenities of [[], ['air_conditioning', 'jacuzzi']]) {
+    assert.deepEqual((await send({ amenities })).calls[0].p_data.amenities, amenities);
+  }
+});
+
 test('solicitudes y publicación del personal exigen sesión; el cuerpo público está acotado', async () => {
   assert.equal((await call('/api/stay-requests')).status, 401);
   const large = await call('/api/public/stay-requests', { method: 'POST', body: { guestName: 'x'.repeat(20000) } });

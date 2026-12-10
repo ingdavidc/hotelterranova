@@ -198,6 +198,16 @@ Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Re
 
 **Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva las tablas. Para bloquear el acceso: `revoke execute on function public.terranova_site(text, text, jsonb) from service_role;`.
 
+### Servicios por habitación en la consulta pública
+
+**Uso:** los servicios marcados en **Habitaciones** (ventilador, aire acondicionado, jacuzzi) aparecen en la disponibilidad pública. Cada opción reúne las habitaciones libres con la misma categoría y exactamente los mismos servicios, con su cantidad y su tarifa mínima; las que no tienen ninguno marcado figuran como **Sin servicios indicados**. En **Llegadas → Solicitudes desde la web** se ven los servicios solicitados y solo se ofrecen habitaciones que coincidan. La base rechaza confirmar en otra combinación.
+
+**Instalación:** aplica una sola vez [servicios públicos](supabase/migrations/20261210194000_public_room_amenities.sql), después de [web pública](supabase/migrations/20261210021000_public_site.sql) y [servicios por habitación](supabase/migrations/20261210040000_room_amenities.sql), y luego despliega Pages. No siembra ni modifica datos. Sin la migración, la consulta pública sigue mostrando solo categorías.
+
+**Limitaciones:** la solicitud no aparta la habitación. Si cambian los servicios o se ocupan las habitaciones que coincidían, no se puede confirmar con otra combinación: restablece los servicios, o rechaza la solicitud y pide una nueva. Las solicitudes sin preferencia (incluidas las anteriores) admiten cualquier habitación de la categoría. La lista de últimas decididas no muestra los servicios.
+
+**Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva la migración: las solicitudes sin preferencia funcionan igual. Las que ya tienen preferencia siguen exigiendo una habitación que coincida, aunque la pantalla anterior no la muestre.
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.

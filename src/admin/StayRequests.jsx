@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { optionServices } from './amenities.js';
 import { money } from './cashLedger.js';
 import { useStaffResource } from './staffResource.js';
 
@@ -35,12 +36,16 @@ function Request({ item, open }) {
   const [checking, setChecking] = useState(false);
   const query = new URLSearchParams({ checkIn: item.checkIn, checkOut: item.checkOut, guests: item.guests });
   const resource = useStaffResource(checking ? '/availability?' + query : null);
-  const rooms = resource.data?.rooms.filter(room => room.category === item.category);
+  // Sin preferencia (null) vale cualquier habitación de la categoría; [] exige una sin servicios.
+  const wanted = item.amenities;
+  const rooms = resource.data?.rooms.filter(room => room.category === item.category
+    && (!wanted || String(room.amenities) === String(wanted)));
   return (
     <li className="staff-card">
       <h3>{item.reference} · {item.guestName}</h3>
       <p>Contacto: {item.contact}</p>
       <p>{item.category} · {item.checkIn} a {item.checkOut} · {item.guests} huésped(es)</p>
+      {wanted && <p>Servicios solicitados: {optionServices(wanted)}</p>}
       <div className="staff-controls mt-2">
         <button type="button" className="admin-btn admin-btn-primary" onClick={() => setChecking(true)}>Revisar disponibilidad</button>
         <button type="button" className="admin-btn staff-secondary" onClick={() => open({
@@ -51,7 +56,7 @@ function Request({ item, open }) {
       </div>
       {checking && resource.loading && <p role="status">Consultando…</p>}
       {checking && resource.error && <p className="text-red" role="alert">{resource.error}</p>}
-      {checking && rooms?.length === 0 && <p role="alert">La disponibilidad cambió: no quedan habitaciones de esa categoría en esas fechas.</p>}
+      {checking && rooms?.length === 0 && <p role="alert">La disponibilidad cambió: no quedan habitaciones de esa categoría{wanted && ' con esos servicios'} en esas fechas.</p>}
       {checking && rooms?.map(room => (
         <button type="button" key={room.id} className="admin-btn staff-secondary mt-2" onClick={() => open({
           title: 'Confirmar ' + item.reference + ' · Hab. ' + room.code, action: 'Confirmar reserva',
