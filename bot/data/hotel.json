@@ -1,0 +1,19 @@
+{
+  "name": "Hotel Terranova",
+  "officialUrl": "",
+  "receptionPhone": "312 403 6909",
+  "address": "Calle 19 # 10 Esquina",
+  "city": "Saravena, Arauca",
+  "howToArrive": "[COMPLETAR] indicaciones para llegar",
+  "checkIn": "2:00 p. m.",
+  "checkOut": "11:00 a. m.",
+  "services": ["Aire acondicionado", "Wi-Fi gratis", "Parqueadero privado con vigilancia 24/7", "Desayuno incluido"],
+  "paymentMethods": ["Efectivo", "Tarjeta", "Nequi", "Daviplata", "Bancolombia", "PSE"],
+  "policies": {
+    "reservation": "[COMPLETAR] cómo se confirma una reserva (anticipo, plazo)",
+    "cancellation": "[COMPLETAR] política de cancelación",
+    "children": "[COMPLETAR] política de niños",
+    "pets": "[COMPLETAR] se admiten mascotas o no",
+    "smoking": "[COMPLETAR] política de fumar"
+  }
+}

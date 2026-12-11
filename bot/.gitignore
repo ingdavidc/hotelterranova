@@ -1,0 +1,5 @@
+node_modules/
+.env
+data/local-db.json*
+data/wa_auth/
+*-firebase-adminsdk*.json

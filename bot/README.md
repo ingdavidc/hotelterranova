@@ -1,0 +1,50 @@
+# Hotel Terranova · Asistente de WhatsApp con IA
+
+Atiende por WhatsApp preguntas sobre habitaciones, tarifas, horarios, servicios, ubicación, pagos y políticas. Registra **solicitudes de reserva** y **quejas** con un número `TNV-…` para que recepción las atienda desde el panel. **Nunca confirma una reserva**: solo recepción lo hace.
+
+Basado en el bot de ROYOTA. Usa solo servicios gratuitos: Baileys (WhatsApp Web), Gemini (nivel gratuito de Google AI Studio), Firestore (plan Spark) y Render Free.
+
+> Baileys no es oficial: WhatsApp puede restringir el número. No lo use para envíos masivos.
+
+## 1. Datos del hotel
+**Habitaciones y tarifas:** el bot las lee en vivo del sitio del hotel (`HOTEL_SITE_URL`, por defecto `https://hotelterranova.pages.dev`), con la misma consulta pública de disponibilidad que usa la web. Solo lee; nunca escribe en el sistema del hotel. Un cambio en **Administración → Habitaciones** le llega en máximo 5 minutos. Muestra categoría, capacidad, tarifa "desde" y servicios, nunca cupos. Si el sitio no responde, conserva la última lectura buena; si nunca la tuvo, remite a recepción. Nunca presenta datos del modo ejemplo como reales.
+
+**Contacto, horarios, servicios, pagos y políticas:** se editan en el panel del hotel, **Administración → Asistente WhatsApp**. El bot los lee de `/api/public/assistant` (solo GET) y le llegan en máximo 5 minutos. Cuando el panel tiene datos guardados, mandan sobre `data/hotel.json`, incluso un campo vacío: el bot remite a recepción. Mientras el panel no tenga nada guardado o no responda, rige `data/hotel.json`; lo que siga diciendo `[COMPLETAR]` no se muestra.
+
+Opcional: los mismos campos en el documento `hotel/facts` de Firestore reemplazan los del archivo sin volver a desplegar (tarda hasta 5 minutos).
+
+## 2. Probar en su equipo
+```
+npm install
+npm test
+```
+Copie `.env.example` como `.env`, ponga una `ADMIN_TOKEN` y ejecute `npm start`. Abra `http://localhost:3000/admin`, entre con esa clave y escanee el QR con el WhatsApp del hotel (Dispositivos vinculados).
+
+## 3. Publicar en Render Free
+1. Suba el proyecto a un repositorio privado de GitHub (el `.gitignore` ya excluye claves y sesiones).
+2. En Render: **New → Blueprint** y elija el repositorio. `render.yaml` crea el servicio en plan Free y solo pide `HOTEL_BOT_TOKEN` y `GEMINI_API_KEY`.
+3. Sin `FIREBASE_SERVICE_ACCOUNT`, cada reinicio de Render borra la sesión de WhatsApp: el QR vuelve a aparecer en **Conexión WhatsApp** del panel y hay que escanearlo de nuevo. Con Firestore (plan Spark) la sesión se conserva.
+4. Configure un monitor gratuito (ej. UptimeRobot) que consulte `https://<su-servicio>.onrender.com/health` cada 5 minutos: Render Free se duerme tras 15 minutos sin tráfico.
+5. Escanee el QR desde **Conexión WhatsApp** en el panel del hotel (o en `/admin` del bot).
+
+## Panel del hotel (Bandeja y QR)
+Con `HOTEL_BOT_TOKEN` (la misma clave que `TERRANOVA_BOT_TOKEN` en Cloudflare Pages), el bot se enlaza con el panel del hotel (`src/hotel-link.js`):
+- Cada mensaje de un huésped aparece en **Operación → Bandeja WhatsApp**. Si Recepción toma el chat, el bot deja de responder ahí hasta que lo devuelvan. Antes de enviar cada respuesta, el panel la autoriza.
+- Las respuestas que Recepción escribe en la bandeja las envía el bot en segundos y quedan como «Enviado».
+- Al registrar una reserva o queja, o si el huésped pide hablar con una persona, el chat queda «Espera a Recepción».
+- Cada 4 segundos el bot informa su estado y, si hace falta, el código QR: se escanea en **Administración → Conexión WhatsApp**, donde también se puede reiniciar la conexión o cambiar de número.
+- **Prueba local:** `HOTEL_SITE_URL` acepta también `http://localhost` o `http://127.0.0.1` (con puerto), solo para probar contra un panel que corre en el mismo equipo. Cualquier otra dirección debe ser https.
+- **Huésped conocido:** si el número coincide con el teléfono de una ficha de ingreso, el panel devuelve su nombre, sus visitas anteriores y, si está alojado, su habitación, fechas y clave Wi-Fi. El bot saluda por el nombre, le da a quien vuelve la bienvenida de nuevo y responde la clave Wi-Fi y su fecha de salida (`src/bot/personal.js`). Estas respuestas se arman sin IA: el nombre, la habitación y la clave nunca se envían a Gemini.
+- Si el panel no responde, el bot sigue atendiendo y lo registra en el log.
+
+## Operación
+- **Panel `/admin`**: estado de WhatsApp y QR, solicitudes y respuesta al huésped por WhatsApp con cambio de estado.
+- **Reiniciar conexión**: si el estado no está en `connected`. Si otro servidor abre la misma sesión (código 440, por ejemplo dos instancias durante un despliegue), el bot se detiene en vez de expulsarse con la otra sin fin: deje una sola instancia y pulse Reiniciar.
+- **Cerrar sesión** (borra la vinculación): `POST /api/whatsapp/logout` con `{"confirm":"CERRAR SESION"}`. Un cierre desde el teléfono detiene el bot pero no borra nada.
+- **Avisos a recepción**: con `STAFF_WHATSAPP`, cada nueva reserva o queja llega a ese número.
+
+## Cómo funciona
+`src/whatsapp/bot.js` recibe el mensaje → `src/bot/abuse.js` (antispam) → `src/bot/pipeline.js`: atajos sin IA, limpieza de datos sensibles, datos del hotel, IA (`src/bot/ai.js`) o respaldo sin IA (`src/bot/replies.js`), registro de solicitudes (`src/bot/cases.js`), validación de la respuesta y memoria de 15 minutos. Los envíos de recepción pasan por `src/outbox.js` con reintentos. La sesión de WhatsApp se respalda en Firestore (`src/whatsapp/session-backup.js`).
+
+## Colecciones en Firestore
+`cases`, `outbox`, `support_blocks`, `wa_session`, `bot_telemetry`, `hotel` (opcional). Las reglas de Firestore deben negar todo acceso desde clientes: solo el servidor las usa.
