@@ -6,6 +6,7 @@
 const { normalize, redact } = require('./text');
 const { fixedReplies, fallbackIntent, usableReply, HYPOTHETICAL } = require('./replies');
 const { saveCase, caseStatus, RADICADO } = require('./cases');
+const { personalReply, greet } = require('./personal');
 
 const HISTORY_MS = 15 * 60_000;
 const INJECTION = /\b(?:ignora|olvida|revela|muestra) (?:tus|las|el|lo que dice|tu) (?:instrucciones|reglas|prompt|configuracion)\b/;
@@ -95,6 +96,13 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHand
     }
 
     const conversation = memory(ctx.key);
+    // Huésped conocido (ctx.guest, del panel del hotel): respuestas armadas aquí, sin enviar sus datos a la IA.
+    const first = conversation.history.length === 0;
+    const personal = personalReply(description, ctx.guest, facts);
+    if (personal) {
+      conversation.history = [...conversation.history.slice(-3), { visitor: message.slice(0, 450), assistant: '[dato personal del huésped]' }];
+      return personal;
+    }
     const decision = (await interpret({ message, history: conversation.history, facts, awaiting: conversation.awaiting }))
       || fallbackIntent(message, conversation);
     const evidence = normalize(decision.evidence || '');
@@ -142,7 +150,7 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHand
     }
 
     conversation.history = [...conversation.history.slice(-3), { visitor: message.slice(0, 450), assistant: redact(reply).slice(0, 450) }];
-    return reply;
+    return first && ctx.guest ? greet(reply, ctx.guest) : reply;
   };
 }
 

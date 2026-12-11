@@ -169,7 +169,9 @@ function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConn
               const conversation = await recordInbound({ chatKey: remoteJid, phone, name: msg.pushName, text, externalId: id });
               // Recepción atiende este chat (o ya se procesó este mensaje): el bot no responde.
               if (conversation && (conversation.duplicate || conversation.status !== 'bot')) return;
-              const reply = await getReply({ id, key, jid: remoteJid, phone, text, name: msg.pushName, conversationId: conversation?.id });
+              const reply = await getReply({
+                id, key, jid: remoteJid, phone, text, name: msg.pushName, conversationId: conversation?.id, guest: conversation?.guest || null,
+              });
               if (conversation && !await mayReply(conversation, reply)) return;
               if (!abuse.isPaused(key) && sock === current) await current.sendMessage(remoteJid, { text: reply }, { quoted: msg });
             });

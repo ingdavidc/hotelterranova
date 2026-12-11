@@ -33,6 +33,7 @@ Con `HOTEL_BOT_TOKEN` (la misma clave que `TERRANOVA_BOT_TOKEN` en Cloudflare Pa
 - Las respuestas que Recepción escribe en la bandeja las envía el bot en segundos y quedan como «Enviado».
 - Al registrar una reserva o queja, o si el huésped pide hablar con una persona, el chat queda «Espera a Recepción».
 - Cada 4 segundos el bot informa su estado y, si hace falta, el código QR: se escanea en **Administración → Conexión WhatsApp**, donde también se puede reiniciar la conexión o cambiar de número.
+- **Huésped conocido:** si el número coincide con el teléfono de una ficha de ingreso, el panel devuelve su nombre, sus visitas anteriores y, si está alojado, su habitación, fechas y clave Wi-Fi. El bot saluda por el nombre, le da a quien vuelve la bienvenida de nuevo y responde la clave Wi-Fi y su fecha de salida (`src/bot/personal.js`). Estas respuestas se arman sin IA: el nombre, la habitación y la clave nunca se envían a Gemini.
 - Si el panel no responde, el bot sigue atendiendo y lo registra en el log.
 
 ## Operación
