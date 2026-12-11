@@ -9,6 +9,8 @@ import Reception from './Reception';
 import RoomsManager from './RoomsManager';
 import SiteManager from './SiteManager';
 import AssistantSettings from './AssistantSettings';
+import Inbox from './Inbox';
+import WhatsAppLink from './WhatsAppLink';
 import PanelSession from './PanelSession';
 import StaffAudit from './StaffAudit';
 import StaffDirectory from './StaffDirectory';
@@ -21,6 +23,8 @@ const screens = {
   inventory: <Managed view="inventory" demo={<InventoryManager />} />,
   website: <SiteManager />,
   assistant: <AssistantSettings />,
+  whatsapp: <WhatsAppLink />,
+  inbox: <Inbox />,
   arrivals: <Managed view="arrivals" demo={<Reception key="arrivals" view="arrivals" />} />,
   departures: <Managed view="departures" demo={<Reception key="departures" view="departures" />} />,
   availability: <Managed view="availability" demo={<Availability />} />,

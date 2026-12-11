@@ -1,0 +1,37 @@
+.inbox-layout { display: grid; grid-template-columns: minmax(200px, 1fr) 2fr; gap: 16px; align-items: start; }
+.inbox-list, .inbox-messages { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.inbox-list { max-height: 70vh; overflow-y: auto; }
+.inbox-item {
+  display: grid; gap: 4px; justify-items: start; width: 100%; padding: 10px;
+  text-align: left; background: #fff; border: 1px solid #cfd8df; border-radius: 6px; cursor: pointer; font: inherit;
+}
+.inbox-item[aria-current="true"] { border-color: #833310; box-shadow: inset 3px 0 0 #833310; }
+.inbox-thread { display: grid; gap: 12px; min-width: 0; }
+.inbox-thread-header, .inbox-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.inbox-actions .admin-btn, .inbox-reply .admin-btn, .inbox-simulation .admin-btn { width: auto; }
+.inbox-chip { padding: 3px 8px; border-radius: 4px; font-size: 0.8rem; background: #eceff1; color: #36434d; }
+.inbox-chip.is-waiting { background: #fff1d6; color: #6b4300; }
+.inbox-chip.is-human { background: #e9f5ef; color: #155733; }
+.inbox-messages { max-height: 50vh; overflow-y: auto; }
+.inbox-message { max-width: 85%; padding: 8px 12px; border-radius: 6px; background: #f1f4f6; }
+.inbox-message.is-staff, .inbox-message.is-bot { justify-self: end; background: #e9f5ef; }
+.inbox-body { white-space: pre-wrap; overflow-wrap: anywhere; margin: 4px 0; }
+.inbox-reply { display: grid; gap: 6px; justify-items: start; }
+.inbox-reply textarea { width: 100%; resize: vertical; }
+.inbox-note { padding: 8px 12px; margin-bottom: 8px; border-radius: 6px; background: #fff1d6; color: #6b4300; }
+.inbox-simulation { display: flex; flex-wrap: wrap; gap: 8px; border: 1px dashed #b58a3a; border-radius: 6px; padding: 10px; }
+
+@media (max-width: 768px) {
+  .inbox-layout { grid-template-columns: 1fr; }
+  .inbox-list { max-height: 35vh; }
+  .inbox-message { max-width: 100%; }
+}
+
+.inbox-note.is-alert { background: #fde8e4; color: #8a2412; font-weight: 600; }
+.whatsapp-link { display: grid; gap: 16px; }
+.whatsapp-state { display: grid; gap: 8px; margin: 0; }
+.whatsapp-state div { display: flex; flex-wrap: wrap; gap: 8px; }
+.whatsapp-state dt { font-weight: 600; min-width: 170px; }
+.whatsapp-state dd { margin: 0; }
+.whatsapp-qr { display: block; width: 280px; max-width: 100%; height: auto; background: #fff; border: 1px solid #cfd8df; border-radius: 8px; }
+.whatsapp-steps { padding-left: 1.2rem; display: grid; gap: 4px; }

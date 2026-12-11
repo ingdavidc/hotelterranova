@@ -10,6 +10,15 @@
 - **Producción** · aplicar la migración 20261211060000 (aditiva, sin datos) antes o junto con el despliegue; el sitio funciona con o sin ella. Crear el widget de Turnstile y cargar las dos variables cuando el dueño lo apruebe.
 - **Reversión** · git revert del commit en la rama. La migración no guarda datos y puede quedarse; para quitarla: `drop function public.terranova_site(text, text, jsonb); drop function terranova.without_counts(jsonb); alter function terranova.site_rates(text, text, jsonb) set schema public; alter function public.site_rates(text, text, jsonb) rename to terranova_site;` y repetir el revoke/grant a service_role. Turnstile se desactiva quitando una de sus variables.
 
+## 2026-12-11 · Pantallas de la bandeja y de la conexión de WhatsApp
+
+- **Tarea y rama** · `bandeja-pantallas` en `codex/bandeja-bot`, sobre `5e23aa9`. Entrega 2b de 3.
+- **Archivos** · `src/admin/Inbox.jsx` (adaptado de `965c9bc` sin simulación ni piloto Meta), `src/admin/inbox.css`, `src/admin/WhatsAppLink.jsx`, `src/admin/roles.js`, `src/admin/roles.test.js`, `src/admin/AdminRoutes.jsx`, `src/admin/AdminLayout.jsx`, `package.json` y `package-lock.json` (`qrcode` ^1.5.4), `README.md` y `AGENTS.md`.
+- **Cambio** · Bandeja WhatsApp para Recepción y Administración: consulta cada 5 s, con pausa al ocultar la pestaña o tras 5 min de inactividad, aviso de chats en espera y de desconexión, y acciones de tomar, responder, transferir y devolver con requestId estable. Conexión WhatsApp solo para Administración: estado, número, última señal, QR dibujado en el navegador (cada 3 s), reinicio y cambio de número con confirmación escrita en `AdminDialog`.
+- **Pruebas** · `npm test` (168/168, nueva prueba de permisos de las dos rutas), `npm run lint`, `npm run build` con salida temporal y `git diff --cached --check`.
+- **Pendiente** · Verificación en navegador (URL directa, recarga, teclado y móvil) con un backend: se hará en la prueba local de punta a punta junto con el bot (entrega 2c). Producción con autorización.
+- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`.
+
 ## 2026-12-11 · Bandeja y enlace del bot de WhatsApp (base de datos y API)
 
 - **Tarea y rama** · `bandeja-bot` en `codex/bandeja-bot`, sobre `d6485ba` (asistente-whatsapp sobre el rediseño). Entrega 2a de 3.

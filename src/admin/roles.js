@@ -8,6 +8,8 @@ export const MODULES = {
   inventory: { path: '/admin/inventory', label: 'Inventario', group: 'admin' },
   website: { path: '/admin/website', label: 'Gestor web', group: 'admin' },
   assistant: { path: '/admin/assistant', label: 'Asistente WhatsApp', group: 'admin', managed: true },
+  whatsapp: { path: '/admin/whatsapp', label: 'Conexión WhatsApp', group: 'admin', managed: true },
+  inbox: { path: '/admin/inbox', label: 'Bandeja WhatsApp', group: 'operation', managed: true },
   staff: { path: '/admin/staff', label: 'Personal', group: 'team', managed: true },
   shifts: { path: '/admin/shifts', label: 'Turnos del equipo', group: 'team', managed: true },
   audit: { path: '/admin/team-activity', label: 'Actividad del equipo', group: 'team', managed: true },
@@ -31,7 +33,7 @@ export const PROFILES = {
   reception: {
     label: 'Recepción',
     home: 'arrivals',
-    modules: ['arrivals', 'departures', 'availability', 'cash', 'myShifts', 'account'],
+    modules: ['arrivals', 'inbox', 'departures', 'availability', 'cash', 'myShifts', 'account'],
     editHousekeeping: false,
   },
   housekeeping: {

@@ -113,3 +113,13 @@ test('Asistente WhatsApp: solo Administración con sesión real', () => {
   assert.equal(canAccess('admin', '/admin/assistant'), false);
   for (const profile of ['reception', 'housekeeping']) assert.equal(canAccess(profile, '/admin/assistant', { managed: true }), false);
 });
+
+test('WhatsApp: la bandeja es de Recepción y Administración; la conexión y el QR solo de Administración', () => {
+  for (const role of ['admin', 'reception']) {
+    assert.equal(canAccess(role, '/admin/inbox', { managed: true }), true);
+    assert.equal(canAccess(role, '/admin/inbox'), false);
+  }
+  assert.equal(canAccess('housekeeping', '/admin/inbox', { managed: true }), false);
+  assert.equal(canAccess('admin', '/admin/whatsapp', { managed: true }), true);
+  for (const role of ['reception', 'housekeeping']) assert.equal(canAccess(role, '/admin/whatsapp', { managed: true }), false);
+});
