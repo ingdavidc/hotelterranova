@@ -1,6 +1,13 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
 
+## 2026-12-11 · El bot de WhatsApp entra al repositorio en bot/
+
+- **Tarea y rama** · bot-en-repo en claude/bot-en-repo, sobre 3939bbc. Pedido del dueño: usar este repositorio en lugar de uno nuevo.
+- **Cambio** · git subtree trae el bot (main 9c45b8d del repo local, con su historial) a bot/. render.yaml pasa a la raíz con rootDir bot y buildFilter bot/**, para que los cambios del sitio no reinicien el bot. eslint ignora bot/ (CommonJS con sus propias pruebas). El repositorio es público: se revisó el historial del bot sin .env, sesiones, claves ni datos personales.
+- **Pruebas** · raíz: npm test, npm run lint, npm run build; bot: npm ci y npm test; git diff --check.
+- **Reversión** · git revert del commit de configuración y del merge del subtree (git revert -m 1 <sha>) en main y push. Si Render ya está creado, suspender el servicio.
+
 ## 2026-12-11 · Publicación del Asistente, la Bandeja y la conexión de WhatsApp
 
 - **Tarea y rama** · publicar-bot en claude/publicar-bot, sobre e68a6e2. Orden del dueño: desplegar y probar después en línea desde el hotel.

@@ -1,10 +1,16 @@
-# Render Blueprint (plan Free): New > Blueprint > este repositorio. Render pide solo las claves marcadas sync: false.
+# Bot de WhatsApp (carpeta bot/) en Render Free: New > Blueprint > este repositorio. Render pide solo las claves sync: false.
+# El sitio y el panel siguen en Cloudflare Pages; este archivo no los afecta.
 services:
   - type: web
     name: hotel-terranova-bot
     runtime: node
     plan: free
     region: virginia
+    rootDir: bot
+    # Solo se vuelve a desplegar cuando cambia el bot: cada reinicio sin Firestore pide escanear el QR otra vez.
+    buildFilter:
+      paths:
+        - bot/**
     buildCommand: npm ci --omit=dev
     startCommand: npm start
     healthCheckPath: /health

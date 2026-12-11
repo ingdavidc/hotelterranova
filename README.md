@@ -224,6 +224,10 @@ Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Re
 
 **Reversión.** Antes de activar adicionales, revierte el commit de la mejora para restaurar la interfaz anterior y conserva la migración. Si existen solicitudes pendientes o reservas sin ingresar con adicionales, conserva el flujo nuevo de Recepción hasta que se procesen. La versión anterior del formulario desconoce esos importes al cobrar. Conserva todos los cargos, cotizaciones y registros.
 
+### Bot de WhatsApp (carpeta bot/)
+
+El bot (Baileys y Gemini) está en [bot/](bot/README.md), con su propio `package.json` y sus pruebas (`cd bot && npm ci && npm test`). No forma parte del build de Pages ni de `npm test` y `npm run lint` de la raíz. Se publica en Render Free con el [render.yaml](render.yaml) de la raíz (`rootDir: bot`), que solo redespliega cuando cambia `bot/`. Se enlaza con el panel por `POST /api/bot` usando `TERRANOVA_BOT_TOKEN` en Pages y el mismo valor como `HOTEL_BOT_TOKEN` en Render.
+
 ### Asistente de WhatsApp (datos que responde)
 
 **Administración → Asistente WhatsApp** (requiere sesión real) edita lo que el bot de WhatsApp dice a los huéspedes: teléfono de recepción, dirección, ciudad, cómo llegar, horas de entrada y salida, servicios, medios de pago y las políticas de reserva, cancelación, niños, mascotas y fumar. Un campo vacío no se inventa: el bot remite a recepción. Las habitaciones y tarifas no se editan aquí; el bot las lee de la consulta pública de disponibilidad.
