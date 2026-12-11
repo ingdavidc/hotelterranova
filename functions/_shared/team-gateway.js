@@ -221,7 +221,8 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       case 'GET /api/public/availability':
         return respond(200, await publicSite('availability', stayQuery()));
       case 'POST /api/public/stay-requests': {
-        const { requestId, mode, checkIn, checkOut, guests, category, guestName, contact, amenities } = body;
+        const { requestId, mode, checkIn, checkOut, guests, category, guestName, contact, amenities,
+          extras, expectedNightlyRate, expectedExtraPrices, expectedExtrasTotal } = body;
         // No se guarda la IP: solo una huella con espacio de nombres para limitar abusos.
         const clientHash = await hashToken('terranova.stay-request:' + env.SUPABASE_SECRET_KEY + ':'
           + (request.headers.get('CF-Connecting-IP') || 'sin-ip'));
@@ -229,6 +230,8 @@ export async function handleTeamRequest(request, env, transport = fetch) {
           requestId, mode, checkIn, checkOut, guests, category, guestName, contact, clientHash,
           // Solo si llega: las solicitudes sin preferencia conservan su huella.
           ...(amenities !== undefined && { amenities }),
+          // Opción cotizada: la base recalcula y rechaza importes que no coincidan.
+          ...(extras !== undefined && { extras, expectedNightlyRate, expectedExtraPrices, expectedExtrasTotal }),
         }));
       }
       case 'GET /api/public/content':

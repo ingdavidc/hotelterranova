@@ -9,6 +9,9 @@ import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
+import ExtrasPicker from './ExtrasPicker.jsx';
+import { extraLinesText, quoteExtras } from './amenities.js';
+import { money } from './cashLedger.js';
 import { MODULES } from './roles.js';
 
 function GuestRecord({ record: { holder, companions, inventory, deliveredName } }) {
@@ -63,8 +66,14 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const agreed = agreedText === null ? suggested : parseCopAmount(agreedText) ?? 0;
   const due = reservation ? reservation.due : (suggested && agreed <= 90000000000 ? agreed : 0);
   const editableAmount = !live || (!reservation && suggested > 0);
+  const [selectedExtras, setSelectedExtras] = useState([]);
+  const [companions, setCompanions] = useState([]); // [{name: '', idType: 'CC', idNumber: ''}]
+  // Adicionales de la llegada directa. Una reserva ya trae los suyos dentro de su saldo.
+  const extraQuote = quoteExtras(!reservation && nights > 0 ? directRoom?.extraPrices : null,
+    selectedExtras, 1 + companions.length, nights);
+  const totalDue = due && due + extraQuote.expectedExtrasTotal;
   // Caja admite hasta 1.000.000.000 por pago; valores mayores se abonan allí.
-  const canPayNow = !live || (hotel.canPay && due > 0 && due <= 1000000000);
+  const canPayNow = !live || (hotel.canPay && totalDue > 0 && totalDue <= 1000000000);
   const method = canPayNow ? paymentMethod : 'Pendiente';
 
   // Estados para TRA (Datos Legales Colombia) y Contacto
@@ -74,7 +83,6 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [guestTravelReason, setGuestTravelReason] = useState('Turismo');
   const [guestPhoneCode, setGuestPhoneCode] = useState('+57');
   const [guestPhone, setGuestPhone] = useState('');
-  const [companions, setCompanions] = useState([]); // [{name: '', idType: 'CC', idNumber: ''}]
 
   // Estado de Inventario Entregado
   const [invTV, setInvTV] = useState(true);
@@ -150,7 +158,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
       const result = await checkIn({
         roomId: parseInt(selectedRoom), guestName, checkoutDate, amount: live ? due : amount, paymentMethod: method, transactionCode, inventory: inventoryData, guestDetails,
-        reservationId: reservation?.id, nightlyRate: directRoom?.nightlyRate,
+        reservationId: reservation?.id, nightlyRate: directRoom?.nightlyRate, extras: extraQuote,
       });
       if (!result.ok) {
         setCheckinError(result.error);
@@ -165,7 +173,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
       setGuestPhoneCode('+57'); setGuestPhone('');
       setCompanions([]);
       setInvTV(true); setInvAC(true); setInvKeys(1); setInvOther('');
-      setReservationId(''); setAgreedText(null);
+      setReservationId(''); setAgreedText(null); setSelectedExtras([]);
       const roomName = reservation?.roomCode ?? directRoom?.code ?? selectedRoom;
       setNotice(`Ingreso registrado en la habitación ${roomName}.${live ? ' El PIN WiFi y el comprobante están en Estadías y salidas.' : ''}`);
     });
@@ -594,7 +602,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               <select 
                 id="checkin-room"
                 value={selectedRoom} 
-                onChange={(e) => { setSelectedRoom(e.target.value); setAgreedText(null); }}
+                onChange={(e) => { setSelectedRoom(e.target.value); setAgreedText(null); setSelectedExtras([]); }}
                 required
                 className="admin-input"
               >
@@ -616,6 +624,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 required
               />
             </div>
+            <ExtrasPicker prices={directRoom?.extraPrices} selected={selectedExtras} onChange={setSelectedExtras} />
             </>}
             </div>
             </section>
@@ -769,9 +778,16 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               <div><dt>Salida prevista</dt><dd>{(reservation ? reservation.checkOut : checkoutDate) || 'Sin fecha'}</dd></div>
               <div><dt>Titular</dt><dd>{guestName || 'Sin nombre'}</dd></div>
               <div><dt>Acompañantes</dt><dd>{companions.length}</dd></div>
+              {reservation?.extrasTotal > 0 && (
+                <div><dt>Adicionales reservados</dt><dd>{extraLinesText(reservation.extras)} · {money(reservation.extrasTotal)}</dd></div>
+              )}
+              {extraQuote.expectedExtrasTotal > 0 && <>
+                <div><dt>Adicionales</dt><dd>{money(extraQuote.expectedExtrasTotal)}</dd></div>
+                <div><dt>Total con adicionales</dt><dd>{money(totalDue)}</dd></div>
+              </>}
             </dl>
             <div className="form-group">
-              <label htmlFor="checkin-amount">Monto del hospedaje</label>
+              <label htmlFor="checkin-amount">{reservation ? 'Saldo a cobrar' : 'Monto del hospedaje'}</label>
               <input 
                 id="checkin-amount"
                 type="text" 
@@ -782,7 +798,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 onChange={(e) => (live ? setAgreedText(e.target.value) : setAmount(e.target.value))}
                 required
               />
-              {live && <p className="text-sm text-gray">{reservation ? 'Saldo de la reserva después de anticipos.'
+              {live && <p className="text-sm text-gray">{reservation ? 'Saldo de hospedaje y adicionales después de anticipos.'
                 : suggested ? `Total acordado por la estadía. Sugerido por catálogo: $ ${suggested.toLocaleString('es-CO')} (${nights} noche(s)).`
                 : 'Elija habitación y fecha de salida para ver el precio sugerido.'}</p>}
             </div>

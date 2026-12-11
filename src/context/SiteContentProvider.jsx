@@ -60,10 +60,10 @@ export const SiteContentProvider = ({ children }) => {
   ]);
 
   const [services, setServices] = useState([
-    { id: 'srv-1', title: 'Aire Acondicionado', description: 'Climatización silenciosa en todas las áreas.', icon: 'Wind' },
+    { id: 'srv-1', title: 'Aire Acondicionado', description: 'Consulta la disponibilidad y el valor del aire acondicionado para tu habitación.', icon: 'Wind' },
     { id: 'srv-2', title: 'Wi-Fi de Alta Velocidad', description: 'Conexión estable por fibra óptica gratuita.', icon: 'Wifi' },
     { id: 'srv-3', title: 'Parqueadero Privado', description: 'Vigilancia 24/7 exclusiva para nuestros huéspedes.', icon: 'Car' },
-    { id: 'srv-4', title: 'Desayuno Incluido', description: 'Opciones típicas llaneras y continentales.', icon: 'Coffee' }
+    { id: 'srv-4', title: 'Desayuno opcional', description: 'Opciones típicas llaneras y continentales. Disponibilidad y valor al consultar tus fechas.', icon: 'Coffee' }
   ]);
 
   // Publicación: `published` guarda la versión del servidor sobre la que se está editando.

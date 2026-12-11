@@ -46,6 +46,17 @@ test('la solicitud pública reenvía los servicios elegidos solo cuando llegan',
   }
 });
 
+test('la solicitud pública reenvía los adicionales y los valores cotizados solo juntos', async () => {
+  const send = body => call('/api/public/stay-requests', { method: 'POST', body: { guestName: 'Ficticio', ...body } });
+  assert.equal('expectedNightlyRate' in (await send({ expectedNightlyRate: 1 })).calls[0].p_data, false);
+  const quoted = { extras: ['breakfast'], expectedNightlyRate: 100000,
+    expectedExtraPrices: { breakfast: 10000 }, expectedExtrasTotal: 60000 };
+  const { p_data } = (await send({ ...quoted, quote: { total: 0 } })).calls[0];
+  assert.deepEqual({ extras: p_data.extras, expectedNightlyRate: p_data.expectedNightlyRate,
+    expectedExtraPrices: p_data.expectedExtraPrices, expectedExtrasTotal: p_data.expectedExtrasTotal }, quoted);
+  assert.equal('quote' in p_data, false);
+});
+
 test('solicitudes y publicación del personal exigen sesión; el cuerpo público está acotado', async () => {
   assert.equal((await call('/api/stay-requests')).status, 401);
   const large = await call('/api/public/stay-requests', { method: 'POST', body: { guestName: 'x'.repeat(20000) } });

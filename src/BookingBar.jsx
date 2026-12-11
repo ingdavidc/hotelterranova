@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import { Calendar, Users, X } from 'lucide-react';
-import { optionServices } from './admin/amenities.js';
+import { EXTRAS, extraUnit, optionServices, quoteExtras } from './admin/amenities.js';
+import ExtrasPicker from './admin/ExtrasPicker.jsx';
 import { money } from './admin/cashLedger.js';
 import { staffRequest } from './admin/staffApi.js';
 
@@ -9,8 +10,17 @@ const failure = error => error.status === 404
   ? 'La consulta en línea no está disponible en esta demostración local.'
   : error.status ? error.message : 'No pudimos conectar. Revisa tu conexión e intenta de nuevo.';
 // Sin `amenities` (base anterior) la opción es solo la categoría.
-const optionKey = item => JSON.stringify([item.category, item.amenities]);
+// `rateOptions` trae tarifa exacta y adicionales; las bases anteriores solo informan precios «desde».
+const exact = item => item.nightlyRate !== undefined;
+const optionKey = item => JSON.stringify([item.category, item.amenities, item.nightlyRate, item.extraPrices]);
 const optionName = item => item.amenities ? item.category + ' · ' + optionServices(item.amenities) : item.category;
+const extraList = prices => Object.keys(EXTRAS).filter(key => prices?.[key])
+  .map(key => EXTRAS[key] + ' ' + money(prices[key]) + ' ' + extraUnit(key)).join('; ');
+const unavailableExtras = item => (item.amenities ?? [])
+  .filter(key => EXTRAS[key] && !item.extraPrices?.[key]).map(key => EXTRAS[key]).join(', ');
+const buttonLabel = item => 'Solicitar ' + optionName(item)
+  + (exact(item) ? ' · ' + money(item.nightlyRate) + ' por noche' : '')
+  + (extraList(item.extraPrices) && ' · opcionales: ' + extraList(item.extraPrices));
 
 /** Consulta disponibilidad real del hotel y envía solicitudes. Nunca confirma una reserva. */
 export default function BookingBar() {
@@ -18,6 +28,7 @@ export default function BookingBar() {
   const [result, setResult] = useState(null);
   const [status, setStatus] = useState({ busy: false, error: '' });
   const [selected, setSelected] = useState(null);
+  const [extras, setExtras] = useState([]);
   const [person, setPerson] = useState({ guestName: '', contact: '' });
   const [reference, setReference] = useState('');
   const attempt = useRef({ key: '', id: '' });
@@ -53,6 +64,7 @@ export default function BookingBar() {
       mode: result.example ? 'example' : 'real', checkIn: result.checkIn, checkOut: result.checkOut,
       guests: result.guests, category: selected.category,
       ...(selected.amenities && { amenities: selected.amenities }), ...person,
+      ...(exact(selected) && { expectedNightlyRate: selected.nightlyRate, ...quote }),
     };
     // El mismo envío conserva su clave: reintentar no crea otra solicitud.
     const key = JSON.stringify(body);
@@ -68,7 +80,8 @@ export default function BookingBar() {
   }
 
   const close = () => { latest.current += 1; setResult(null); setStatus({ busy: false, error: '' }); };
-  const choices = result?.options ?? result?.categories;
+  const choices = result?.rateOptions ?? result?.options ?? result?.categories;
+  const quote = quoteExtras(selected?.extraPrices, extras, result?.guests, result?.nights);
   const sending = status.busy && result !== null;
 
   return (
@@ -116,7 +129,8 @@ export default function BookingBar() {
           <p>{result.checkIn} a {result.checkOut} · {result.nights} noche(s)</p>
           {reference ? (
             <p role="status">
-              <strong>Solicitud registrada: {reference}.</strong>{selected?.amenities && ' Elegiste ' + optionName(selected) + '.'} Todavía no es una reserva confirmada ni se ha hecho ningún cobro.
+              <strong>Solicitud registrada: {reference}.</strong>{selected?.amenities && ' Elegiste ' + optionName(selected) + '.'}
+              {extras.length > 0 && ' Adicionales solicitados: ' + extras.map(key => EXTRAS[key]).join(', ') + '.'} Todavía no es una reserva confirmada ni se ha hecho ningún cobro.
               Recepción debe revisarla. Guarda esta referencia; no se envían mensajes automáticos.
             </p>
           ) : (
@@ -125,10 +139,18 @@ export default function BookingBar() {
               <ul>
                 {choices.map(item => (
                   <li key={optionKey(item)}>
-                    <span><strong>{item.category}</strong>{item.amenities && ' · ' + optionServices(item.amenities)} · {item.available} disponible(s) · desde {money(item.nightlyRateFrom)} por noche · total desde {money(item.totalFrom)}</span>
-                    <button type="button" className="btn btn--outline" aria-label={item.amenities ? 'Solicitar ' + optionName(item) : undefined}
+                    <span>
+                      <strong>{item.category}</strong>{item.amenities && ' · ' + optionServices(item.amenities)} · {item.available} disponible(s)
+                      {exact(item)
+                        ? ' · ' + money(item.nightlyRate) + ' por noche · total ' + money(item.total)
+                        : ' · desde ' + money(item.nightlyRateFrom) + ' por noche · total desde ' + money(item.totalFrom)}
+                      {item.amenities?.includes('fan') && <><br />Ventilador incluido.</>}
+                      {extraList(item.extraPrices) && <><br />Opcionales: {extraList(item.extraPrices)}</>}
+                      {exact(item) && unavailableExtras(item) && <><br />Sin tarifa disponible: {unavailableExtras(item)}</>}
+                    </span>
+                    <button type="button" className="btn btn--outline" aria-label={item.amenities ? buttonLabel(item) : undefined}
                       aria-pressed={selected !== null && optionKey(selected) === optionKey(item)} disabled={sending}
-                      onClick={() => { setSelected(item); setStatus({ busy: false, error: '' }); }}>Solicitar</button>
+                      onClick={() => { setSelected(item); setExtras([]); setStatus({ busy: false, error: '' }); }}>Solicitar</button>
                   </li>
                 ))}
               </ul>
@@ -136,6 +158,10 @@ export default function BookingBar() {
                 <form onSubmit={send}>
                   <h3>Solicitar estancia · {optionName(selected)}</h3>
                   {result.example && <p role="note"><strong>Usa datos ficticios.</strong> Este formulario está en modo ejemplo.</p>}
+                  <ExtrasPicker prices={selected.extraPrices} selected={extras} onChange={setExtras} disabled={sending} />
+                  {exact(selected) && (
+                    <p aria-live="polite">Hospedaje {money(selected.total)} · adicionales {money(quote.expectedExtrasTotal)} · <strong>total {money(selected.total + quote.expectedExtrasTotal)}</strong></p>
+                  )}
                   <label>Nombre
                     <input required minLength={2} maxLength={80} autoComplete="name" value={person.guestName} disabled={sending}
                       onChange={event => setPerson({ ...person, guestName: event.target.value })} />

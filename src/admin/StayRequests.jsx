@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { Globe, Inbox } from 'lucide-react';
-import { optionServices } from './amenities.js';
+import { extraLinesText, optionServices } from './amenities.js';
 import { money } from './cashLedger.js';
 import { useStaffResource } from './staffResource.js';
 import { EmptyState, SectionHeading } from './ui.jsx';
@@ -43,8 +43,12 @@ function Request({ item, open }) {
   const resource = useStaffResource(checking ? '/availability?' + query : null);
   // Sin preferencia (null) vale cualquier habitación de la categoría; [] exige una sin servicios.
   const wanted = item.amenities;
+  // Lo cotizado en la web se respeta: no se ofrecen habitaciones con una tarifa mayor.
+  const quote = item.quote;
   const rooms = resource.data?.rooms.filter(room => room.category === item.category
-    && (!wanted || String(room.amenities) === String(wanted)));
+    && (!wanted || String(room.amenities) === String(wanted))
+    && (!quote || room.nightlyRate <= quote.nightlyRate));
+  const extras = quote?.total ?? 0;
   return (
     <li className="staff-card is-alert">
       <div className="card-top">
@@ -55,6 +59,7 @@ function Request({ item, open }) {
       <p>{item.checkIn} a {item.checkOut}</p>
       <p>Contacto: {item.contact}</p>
       {wanted && <p className="amenities">Servicios solicitados: {optionServices(wanted)}</p>}
+      {quote && <p>Cotizado: {money(quote.nightlyRate)} por noche{extras > 0 && ' · adicionales ' + extraLinesText(quote.lines) + ' ' + money(extras)}</p>}
       <div className="staff-controls">
         <button type="button" className="admin-btn admin-btn-primary" onClick={() => setChecking(true)}>Revisar disponibilidad</button>
         <button type="button" className="admin-btn" onClick={() => open({
@@ -65,14 +70,15 @@ function Request({ item, open }) {
       </div>
       {checking && resource.loading && <p role="status">Consultando…</p>}
       {checking && resource.error && <p className="text-red" role="alert">{resource.error}</p>}
-      {checking && rooms?.length === 0 && <p role="alert">La disponibilidad cambió: no quedan habitaciones de esa categoría{wanted && ' con esos servicios'} en esas fechas.</p>}
+      {checking && rooms?.length === 0 && <p role="alert">La disponibilidad cambió: no quedan habitaciones de esa categoría{wanted && ' con esos servicios'}{quote && ' a la tarifa cotizada'} en esas fechas.</p>}
       {checking && rooms?.map(room => (
         <button type="button" key={room.id} className="admin-btn" onClick={() => open({
           title: 'Confirmar ' + item.reference + ' · Hab. ' + room.code, action: 'Confirmar reserva',
           success: 'Reserva confirmada y vinculada a la solicitud ' + item.reference + '.',
-          intro: 'Total ' + money(room.total) + '. No se cobra ni se envía ningún mensaje.',
+          intro: 'Total ' + money(room.total + extras) + (extras ? ' (incluye adicionales ' + money(extras) + ')' : '')
+            + '. No se cobra ni se envía ningún mensaje.',
           body: () => ({ path: '/stay-requests', action: 'confirm', id: item.id, roomId: room.id, expectedNightlyRate: room.nightlyRate }),
-        })}>Confirmar en Hab. {room.code} · {money(room.total)}</button>
+        })}>Confirmar en Hab. {room.code} · {money(room.total + extras)}</button>
       ))}
     </li>
   );

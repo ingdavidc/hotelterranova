@@ -122,7 +122,7 @@ Todos los `POST` y `PATCH` de habitaciones y reservas envían además `mode` (`e
 
 #### Servicios de la habitación
 
-En **Habitaciones**, Administración marca en «Nueva habitación» o «Editar» los servicios de cada una: **Ventilador**, **Aire acondicionado** y **Jacuzzi**, en cualquier combinación. Se muestran en el catálogo, la disponibilidad de hoy, la consulta por fechas y la lista de habitaciones del ingreso directo. No cambian precios ni aforo, y no se publican en la web.
+En **Habitaciones**, Administración marca en «Nueva habitación» o «Editar» los servicios de cada una: **Ventilador**, **Aire acondicionado** y **Jacuzzi**, en cualquier combinación. Se muestran en el catálogo, la disponibilidad de hoy, la consulta por fechas y la lista de habitaciones del ingreso directo. El aforo y la tarifa base se editan por separado. Las combinaciones de servicios se muestran en la consulta pública cuando está instalada su migración.
 
 En la API, `POST /api/rooms` y `PATCH /api/rooms/{id}` aceptan `amenities`, una lista con `fan`, `air_conditioning` o `jacuzzi`. Si se omite, se conserva lo guardado; `[]` quita todos. `GET /api/rooms` y `GET /api/availability` la devuelven por habitación.
 
@@ -207,6 +207,16 @@ Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Re
 **Limitaciones:** la solicitud no aparta la habitación. Si cambian los servicios o se ocupan las habitaciones que coincidían, no se puede confirmar con otra combinación: restablece los servicios, o rechaza la solicitud y pide una nueva. Las solicitudes sin preferencia (incluidas las anteriores) admiten cualquier habitación de la categoría. La lista de últimas decididas no muestra los servicios.
 
 **Rollback:** revierte el commit y vuelve a desplegar Pages. Conserva la migración: las solicitudes sin preferencia funcionan igual. Las que ya tienen preferencia siguen exigiendo una habitación que coincida, aunque la pantalla anterior no la muestre.
+
+### Desayuno y otros adicionales de habitación
+
+- En **Habitaciones → Editar**, Administración fija un importe entero en COP por cada adicional. El ventilador está incluido cuando la habitación lo tiene. Aire acondicionado y jacuzzi se cobran por habitación y por noche, y requieren que la instalación esté marcada. El desayuno se cobra por huésped y por noche. Dejar el importe vacío desactiva el adicional para nuevas cotizaciones.
+- **Ver disponibilidad** agrupa las opciones por categoría, servicios, tarifa base y recargos. El huésped elige los adicionales y ve el importe total antes de enviar la solicitud. La solicitud conserva su desglose. Recepción puede confirmar una habitación compatible al precio cotizado o a una tarifa base menor.
+- **Recepción** puede elegir adicionales al reservar o registrar una llegada directa. La API limita la edición de precios a Administración. Al ingresar, Caja registra un cargo por cada adicional de la reserva. Los anticipos se descuentan del saldo de hospedaje y adicionales juntos.
+
+**Instalación.** Aplica [la migración de recargos](supabase/migrations/20261210224500_room_extras.sql) después de la migración de servicios públicos y antes de publicar Pages. Los modos, registros y precios base existentes se conservan. Las tarifas nuevas quedan sin configurar hasta que Administración las guarde. Tras publicar, comprueba la tarifa real y la configuración del contenido del sitio sin registrar una venta de prueba.
+
+**Reversión.** Antes de activar adicionales, revierte el commit de la mejora para restaurar la interfaz anterior y conserva la migración. Si existen solicitudes pendientes o reservas sin ingresar con adicionales, conserva el flujo nuevo de Recepción hasta que se procesen. La versión anterior del formulario desconoce esos importes al cobrar. Conserva todos los cargos, cotizaciones y registros.
 
 ### Abrir el panel de personal
 

@@ -1,5 +1,5 @@
 // Adaptador entre la pantalla de Recepción (Reception.jsx) y la operación persistente.
-import { amenityText } from './amenities.js';
+import { amenityText, offeredExtras } from './amenities.js';
 import { METHODS, money } from './cashLedger.js';
 
 const WALLETS = ['Nequi', 'Daviplata', 'Bancolombia', 'PSE'];
@@ -59,6 +59,7 @@ export function receptionHotel({ board, catalog, records, send }) {
     const services = amenityText(room.amenities);
     return [{
       id: room.id, code: room.code, nightlyRate: room.nightlyRate, status: 'disponible', cleanStatus: 'limpia',
+      extraPrices: offeredExtras(room),
       type: room.category + ' · ' + money(room.nightlyRate) + ' por noche · hasta ' + room.capacity
         + (services && ' · ' + services),
     }];
@@ -73,22 +74,24 @@ export function receptionHotel({ board, catalog, records, send }) {
     rooms: [...free, ...stays],
     reservations: board.arrivals
       .filter(item => item.checkIn <= board.today && item.checkOut > board.today)
-      .map(item => ({ ...item, due: Math.max(0, item.total + (item.account?.balance ?? 0)) })),
+      .map(item => ({ ...item, due: Math.max(0, item.total + (item.extrasTotal ?? 0) + (item.account?.balance ?? 0)) })),
     inventoryItems: board.items.filter(item => item.active)
       .map(item => ({ id: item.id, name: item.name, price: item.price, type: item.kind, stock: item.stock })),
 
     checkIn: input => attempt(() => {
       const { companions, ...contact } = input.guestDetails;
+      // En la llegada directa `amount` es solo el hospedaje; con reserva ya es el saldo completo.
+      const extras = !input.reservationId && input.extras?.extras.length ? input.extras : null;
       return {
         action: 'arrival',
         ...(input.reservationId
           ? { reservationId: input.reservationId }
-          : { direct: { roomId: input.roomId, checkOut: input.checkoutDate, expectedNightlyRate: input.nightlyRate, agreedTotal: input.amount } }),
+          : { direct: { roomId: input.roomId, checkOut: input.checkoutDate, expectedNightlyRate: input.nightlyRate, agreedTotal: input.amount, ...extras } }),
         holder: { name: input.guestName, ...contact },
         companions,
         inventory: { ...input.inventory, keys: Number(input.inventory.keys) },
         ...(input.paymentMethod !== 'Pendiente' && {
-          payment: { shiftId: board.shift.id, lines: [{ ...cashMethod(input.paymentMethod, input.transactionCode), amount: input.amount }] },
+          payment: { shiftId: board.shift.id, lines: [{ ...cashMethod(input.paymentMethod, input.transactionCode), amount: input.amount + (extras?.expectedExtrasTotal ?? 0) }] },
         }),
       };
     }),
