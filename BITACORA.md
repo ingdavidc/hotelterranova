@@ -17,7 +17,7 @@
 - **Cambio** · Bandeja WhatsApp para Recepción y Administración: consulta cada 5 s, con pausa al ocultar la pestaña o tras 5 min de inactividad, aviso de chats en espera y de desconexión, y acciones de tomar, responder, transferir y devolver con requestId estable. Conexión WhatsApp solo para Administración: estado, número, última señal, QR dibujado en el navegador (cada 3 s), reinicio y cambio de número con confirmación escrita en `AdminDialog`.
 - **Pruebas** · `npm test` (168/168, nueva prueba de permisos de las dos rutas), `npm run lint`, `npm run build` con salida temporal y `git diff --cached --check`.
 - **Pendiente** · Verificación en navegador (URL directa, recarga, teclado y móvil) con un backend: se hará en la prueba local de punta a punta junto con el bot (entrega 2c). Producción con autorización.
-- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`.
+- **Rollback local** · `git revert 67d5fcd508b630961ace1167570b9b8d2962acc7` en `codex/bandeja-bot`.
 
 ## 2026-12-11 · Bandeja y enlace del bot de WhatsApp (base de datos y API)
 
