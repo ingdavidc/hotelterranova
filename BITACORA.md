@@ -1,5 +1,14 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+
+## 2026-12-11 · Publicación del Asistente, la Bandeja y la conexión de WhatsApp
+
+- **Tarea y rama** · publicar-bot en claude/publicar-bot, sobre e68a6e2. Orden del dueño: desplegar y probar después en línea desde el hotel.
+- **Cambio** · Se llevaron a main los commits del Asistente (70bf8b2, d6485ba) y de la Bandeja, la conexión por QR y el huésped conocido (4a60e0d..de8aee8), sin cambios de código. Conflictos solo en README y bitácora (se conservaron ambas partes); AGENTS.md sigue fuera de main como en e1c9741.
+- **Pruebas** · npm ci, npm test (188/188), npm run lint, npm run build, npx wrangler pages functions build y git diff --check. La CSP de public/_headers ya admite el QR (img-src data:).
+- **Producción** · Pages funciona antes de la base: hasta aplicar el SQL, Bandeja, Conexión WhatsApp y Asistente responden 503 y el resto del sitio sigue igual. Aplicar en el editor SQL de Supabase, en este orden y en una sola transacción: 20261210011000_conversations.sql, 20261211010000_assistant.sql y 20261211020000_whatsapp_bot.sql. Luego cargar TERRANOVA_BOT_TOKEN en Cloudflare Pages (Producción) y volver a desplegar.
+- **Reversión** · git revert de los commits de esta publicación en main y push. Las tablas nuevas pueden quedarse: sin el gateway nadie las usa.
+
 ## 2026-12-11 · Protección pública: cabeceras, Turnstile y disponibilidad sin cupos
 
 - **Tarea y rama** · proteccion-publica en claude/proteccion-publica, sobre c7bdd53. Pedido del dueño tras la auditoría del 10 de diciembre.
