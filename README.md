@@ -21,11 +21,11 @@ npm test
 Copie `.env.example` como `.env`, ponga una `ADMIN_TOKEN` y ejecute `npm start`. Abra `http://localhost:3000/admin`, entre con esa clave y escanee el QR con el WhatsApp del hotel (Dispositivos vinculados).
 
 ## 3. Publicar en Render Free
-1. Suba el proyecto a un repositorio de GitHub (el `.gitignore` ya excluye claves y sesiones).
-2. En Render: New → Web Service, comando `npm install` y `npm start`, plan Free.
-3. Cargue las variables de `.env.example`. Para no perder la sesión ni las solicitudes en cada reinicio, `FIREBASE_SERVICE_ACCOUNT` es necesaria.
-4. Configure un monitor gratuito (ej. UptimeRobot) que consulte `https://<su-servicio>.onrender.com/health` cada 10 minutos: Render Free se duerme sin tráfico.
-5. Entre a `/admin` y escanee el QR.
+1. Suba el proyecto a un repositorio privado de GitHub (el `.gitignore` ya excluye claves y sesiones).
+2. En Render: **New → Blueprint** y elija el repositorio. `render.yaml` crea el servicio en plan Free y solo pide `HOTEL_BOT_TOKEN` y `GEMINI_API_KEY`.
+3. Sin `FIREBASE_SERVICE_ACCOUNT`, cada reinicio de Render borra la sesión de WhatsApp: el QR vuelve a aparecer en **Conexión WhatsApp** del panel y hay que escanearlo de nuevo. Con Firestore (plan Spark) la sesión se conserva.
+4. Configure un monitor gratuito (ej. UptimeRobot) que consulte `https://<su-servicio>.onrender.com/health` cada 5 minutos: Render Free se duerme tras 15 minutos sin tráfico.
+5. Escanee el QR desde **Conexión WhatsApp** en el panel del hotel (o en `/admin` del bot).
 
 ## Panel del hotel (Bandeja y QR)
 Con `HOTEL_BOT_TOKEN` (la misma clave que `TERRANOVA_BOT_TOKEN` en Cloudflare Pages), el bot se enlaza con el panel del hotel (`src/hotel-link.js`):
