@@ -3,6 +3,8 @@ import { useOutletContext } from 'react-router-dom';
 import { useAdmin } from './AdminContext.js';
 import { hotelDate, summarizeDay } from './cash.js';
 import OperationalCashDesk from './OperationalCashDesk';
+import { ReceiptText, Wallet } from 'lucide-react';
+import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 
 const timeFormat = new Intl.DateTimeFormat('es-CO', {
   timeZone: 'America/Bogota', hour: '2-digit', minute: '2-digit',
@@ -25,32 +27,37 @@ function DemoCashDesk() {
   const { date, revenue } = summarizeDay(salesHistory, clock);
   const movements = salesHistory.filter(sale => hotelDate(sale.date) === date);
   return (
-    <div className="admin-panel">
-      <div className="admin-panel-header"><h2>Caja del día · {date}</h2></div>
-      <p className="text-gray" role="note"><strong>Demostración local:</strong> datos en memoria que se pierden al recargar.</p>
-      <p className="font-bold mt-2">Total del día: $ {revenue.toLocaleString('es-CO')} COP</p>
-      {movements.length === 0 ? (
-        <p className="text-gray mt-2">No hay movimientos registrados hoy.</p>
-      ) : (
-        <div className="admin-table-scroll mt-2" role="region" aria-label="Movimientos de caja del día" tabIndex={0}>
-          <table className="admin-table">
-            <thead>
-              <tr><th>Hora</th><th>Concepto</th><th>Forma de pago</th><th>Referencia</th><th>Valor</th></tr>
-            </thead>
-            <tbody>
-              {movements.map((s) => (
-                <tr key={s.id}>
-                  <td>{timeFormat.format(new Date(s.date))}</td>
-                  <td>{s.description}</td>
-                  <td>{s.method || 'Sin registrar'}</td>
-                  <td>{s.reference || '—'}</td>
-                  <td>$ {Number(s.amount).toLocaleString('es-CO')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
-    </div>
+    <>
+      <p className="mode-note" role="note"><strong>Demostración local:</strong> datos en memoria que se pierden al recargar.</p>
+      <dl className="metric-grid" aria-label="Cifras de caja">
+        <Metric className="is-feature" icon={Wallet} label="Total del día" value={`$ ${revenue.toLocaleString('es-CO')}`} note="COP" />
+        <Metric className="tone-available" icon={ReceiptText} label="Movimientos de hoy" value={movements.length} />
+      </dl>
+      <section className="admin-panel">
+        <SectionHeading icon={ReceiptText} title={`Caja del día · ${date}`} />
+        {movements.length === 0 ? (
+          <EmptyState icon={ReceiptText} title="No hay movimientos registrados hoy." />
+        ) : (
+          <div className="admin-table-scroll" role="region" aria-label="Movimientos de caja del día" tabIndex={0}>
+            <table className="admin-table cash-table">
+              <thead>
+                <tr><th>Hora</th><th>Concepto</th><th>Forma de pago</th><th>Referencia</th><th>Valor</th></tr>
+              </thead>
+              <tbody>
+                {movements.map((s) => (
+                  <tr key={s.id}>
+                    <td>{timeFormat.format(new Date(s.date))}</td>
+                    <td>{s.description}</td>
+                    <td>{s.method || 'Sin registrar'}</td>
+                    <td>{s.reference || '—'}</td>
+                    <td>$ {Number(s.amount).toLocaleString('es-CO')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </section>
+    </>
   );
 }

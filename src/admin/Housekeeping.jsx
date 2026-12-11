@@ -1,9 +1,10 @@
 import { useState } from 'react';
 import { useOutletContext } from 'react-router-dom';
-import { SprayCan } from 'lucide-react';
+import { CalendarCheck, CircleCheck, ClipboardList, SprayCan } from 'lucide-react';
 import { useAdmin } from './AdminContext.js';
 import { canEditHousekeeping, housekeepingQueue, roomStatusList } from './roles.js';
-import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
+import { RoomSummary, RoomTile } from './RoomState.jsx';
+import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 
 const STATUS_LABEL = { disponible: 'Libre', ocupada: 'Ocupada', mantenimiento: 'Mantenimiento' };
 
@@ -16,15 +17,12 @@ function RoomCard({ room, canEdit, onSet }) {
   const dirty = room.cleanStatus === 'sucia';
   const next = dirty ? 'limpia' : 'sucia';
   return (
-    <li className="room-tile">
-      <h3>Hab. {room.id}</h3>
-      <p>{room.type}</p>
-      <RoomStateBadge state={roomState(room)} />
-      <p className="text-sm">
+    <RoomTile number={room.id} type={room.type} state={roomState(room)}>
+      <p>
         Ocupación: <strong>{STATUS_LABEL[room.status] ?? room.status}</strong>
         {canEdit && dirty && room.status === 'ocupada' && ' · coordine el acceso con recepción'}
       </p>
-      <p className="text-sm">Aseo: <strong>{dirty ? 'Sucia' : 'Limpia'}</strong></p>
+      <p>Aseo: <strong>{dirty ? 'Sucia' : 'Limpia'}</strong></p>
       {canEdit && (
         <button
           type="button"
@@ -35,7 +33,7 @@ function RoomCard({ room, canEdit, onSet }) {
           {dirty ? 'Marcar limpia' : 'Marcar sucia'}
         </button>
       )}
-    </li>
+    </RoomTile>
   );
 }
 
@@ -51,26 +49,37 @@ function useCleaning(profile) {
   return { rooms, notice, canEdit, setCleanStatus };
 }
 
+function CleaningSummary({ rooms }) {
+  const dirty = rooms.filter(room => room.cleanStatus === 'sucia').length;
+  return (
+    <dl className="metric-grid" aria-label="Resumen de aseo">
+      <Metric className="tone-dirty" icon={SprayCan} label="Por limpiar" value={dirty} />
+      <Metric className="tone-available" icon={CircleCheck} label="Limpias" value={rooms.length - dirty} />
+    </dl>
+  );
+}
+
 /** Aseo pendiente: solo sucias, libres primero; permite marcar limpias. */
 export default function Housekeeping() {
   const { profile } = useOutletContext();
   const { rooms, notice, canEdit, setCleanStatus } = useCleaning(profile);
   const queue = housekeepingQueue(rooms);
   return (
-    <div className="admin-panel">
-      <div className="admin-panel-header">
-        <h2><SprayCan size={20} aria-hidden="true" /> Aseo pendiente ({queue.length})</h2>
-      </div>
-      <p className="text-sm text-gray">Las habitaciones libres van primero; las ocupadas requieren coordinar el acceso.</p>
-      <div role="status" className="text-green">{notice}</div>
-      {queue.length === 0 ? (
-        <p className="text-gray">No hay habitaciones pendientes de aseo.</p>
-      ) : (
-        <ul className="room-grid">
-          {queue.map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
-        </ul>
-      )}
-    </div>
+    <>
+      <CleaningSummary rooms={rooms} />
+      <div role="status" className="notice-line">{notice}</div>
+      <section className="admin-panel">
+        <SectionHeading icon={SprayCan} title={`Aseo pendiente (${queue.length})`}
+          description="Las habitaciones libres van primero; las ocupadas requieren coordinar el acceso." />
+        {queue.length === 0 ? (
+          <EmptyState icon={CircleCheck} title="Todo al día">No hay habitaciones pendientes de aseo.</EmptyState>
+        ) : (
+          <ul className="room-grid">
+            {queue.map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
+          </ul>
+        )}
+      </section>
+    </>
   );
 }
 
@@ -79,13 +88,17 @@ export function RoomStatus() {
   const { profile } = useOutletContext();
   const { rooms, notice, canEdit, setCleanStatus } = useCleaning(profile);
   return (
-    <div className="admin-panel">
-      <div className="admin-panel-header"><h2>Estado de habitaciones</h2></div>
-      <div role="status" className="text-green">{notice}</div>
-      <ul className="room-grid">
-        {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
-      </ul>
-    </div>
+    <>
+      <CleaningSummary rooms={rooms} />
+      <div role="status" className="notice-line">{notice}</div>
+      <section className="admin-panel">
+        <SectionHeading icon={ClipboardList} title="Estado de habitaciones" />
+        {rooms.length === 0 && <EmptyState title="No hay habitaciones en esta lista." />}
+        <ul className="room-grid">
+          {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
+        </ul>
+      </section>
+    </>
   );
 }
 
@@ -95,12 +108,13 @@ export function Availability() {
   return (
     <>
       <RoomSummary states={rooms.map(roomState)} />
-      <div className="admin-panel">
-        <div className="admin-panel-header"><h2>Habitaciones</h2></div>
+      <section className="admin-panel">
+        <SectionHeading icon={CalendarCheck} title="Habitaciones" />
+        {rooms.length === 0 && <EmptyState title="No hay habitaciones en esta lista." />}
         <ul className="room-grid">
           {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} />)}
         </ul>
-      </div>
+      </section>
     </>
   );
 }

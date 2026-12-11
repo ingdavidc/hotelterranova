@@ -1,15 +1,19 @@
 import { useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
-import { RefreshCw } from 'lucide-react';
+import {
+  BedDouble, CalendarCheck, CalendarPlus, CircleCheck, ClipboardList, ListChecks, LogIn, Package,
+  PackageX, Plus, RefreshCw, ShoppingBag, SprayCan, Users, Wallet,
+} from 'lucide-react';
 import AdminDialog from './AdminDialog';
 import { AMENITIES, amenityText } from './amenities.js';
 import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
 import { receptionHotel } from './receptionHotel.js';
-import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
+import { RoomStateBadge, RoomSummary, RoomTile } from './RoomState.jsx';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
 import StayRequests from './StayRequests.jsx';
+import { DashboardHero, EmptyState, Metric, SectionHeading, TodoList } from './ui.jsx';
 
 // `path` y `method` viajan en el cuerpo para que la clave de reintento distinga cada operación.
 const send = createCashSender(({ path, method = 'POST', requestId, ...body }) =>
@@ -142,9 +146,9 @@ const accountLink = id => '/admin/cash?cuenta=' + id;
 function ShiftNotice({ shift }) {
   if (shift?.canOperate) return null;
   return (
-    <p className="text-gray mt-2">
+    <p className="mode-note">
       {shift ? 'El turno de caja pertenece a ' + shift.openedName + '. ' : 'No hay turno de caja abierto. '}
-      Para cobrar, <Link to="/admin/cash">abre tu turno en Caja</Link>.
+      Para cobrar, <Link className="admin-text-link" to="/admin/cash">abre tu turno en Caja</Link>.
     </p>
   );
 }
@@ -160,6 +164,15 @@ function Arrivals(props) {
   return (
     <>
       <ShiftNotice shift={board.shift} />
+      <dl className="metric-grid" aria-label="Resumen de llegadas">
+        <Metric className="is-feature" icon={LogIn} label="Por ingresar hoy"
+          value={board.arrivals.filter(item => item.checkIn <= board.today && item.checkOut > board.today).length} />
+        <Metric icon={CalendarCheck} label="Reservas pendientes" value={board.arrivals.length} />
+        <Metric className="tone-available" icon={CircleCheck} label="Habitaciones listas"
+          value={board.rooms.filter(room => roomState(room) === 'Disponible').length} />
+        <Metric className="tone-dirty" icon={SprayCan} label="Pendientes de aseo"
+          value={board.rooms.filter(room => roomState(room) === 'Pendiente de aseo').length} />
+      </dl>
       <div className="arrivals-toolbar">
         <nav className="section-nav" aria-label="Secciones de Llegadas">
           {[
@@ -180,13 +193,21 @@ function Arrivals(props) {
         <StayRequests key={'requests-' + version} open={open} version={version} />
       </div>
       <section className="admin-panel" id="arrivals-reservations" tabIndex={-1}>
-        <h2>Reservas pendientes de ingreso</h2>
-        {board.arrivals.length === 0 && <p className="text-gray mt-2">No hay reservas pendientes. Crea una en «Nueva reserva».</p>}
+        <SectionHeading icon={CalendarCheck} title="Reservas pendientes de ingreso" />
+        {board.arrivals.length === 0 && (
+          <EmptyState icon={CalendarCheck} title="No hay reservas pendientes. Crea una en «Nueva reserva»." />
+        )}
         <ul className="staff-grid">
           {board.arrivals.map(item => (
             <li className="staff-card" key={item.id}>
-              <h3>Hab. {item.roomCode} · {item.guestName}</h3>
-              <p>{item.checkIn} a {item.checkOut} · {money(item.total)}</p>
+              <div className="card-top">
+                <h3>Hab. {item.roomCode} · {item.guestName}</h3>
+                <span className={item.checkIn > board.today ? 'tag' : 'tag is-warn'}>
+                  {item.checkIn > board.today ? 'Próxima' : item.checkOut <= board.today ? 'Vencida' : 'Llega hoy o antes'}
+                </span>
+              </div>
+              <p>{item.checkIn} a {item.checkOut}</p>
+              <p className="card-figure">{money(item.total)}</p>
               {item.account && <p><Link to={accountLink(item.account.id)}>Cuenta {item.account.reference}</Link> · saldo {money(item.account.balance)}</p>}
               <div className="staff-controls mt-2">
                 <button type="button" className="admin-btn admin-btn-primary"
@@ -230,8 +251,8 @@ function NewReservation({ board, open }) {
   const change = name => event => { setForm(current => ({ ...current, [name]: event.target.value })); setQuery(''); };
   return (
     <section className="admin-panel">
-      <h2>Nueva reserva</h2>
-      <form className="staff-controls mt-2" onSubmit={event => {
+      <SectionHeading icon={CalendarPlus} title="Nueva reserva" />
+      <form className="search-form" onSubmit={event => {
         event.preventDefault();
         setQuery('/availability?' + new URLSearchParams(form));
       }}>
@@ -248,9 +269,10 @@ function NewReservation({ board, open }) {
           {resource.data.rooms.map(room => (
             <li className="staff-card" key={room.id}>
               <h3>Hab. {room.code} · {room.category}</h3>
-              <p>{money(room.nightlyRate)} por noche · total {money(room.total)}</p>
+              <p className="card-figure">{money(room.total)} <small>total</small></p>
+              <p>{money(room.nightlyRate)} por noche</p>
               <Amenities list={room.amenities} />
-              <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => open({
+              <button type="button" className="admin-btn admin-btn-primary" onClick={() => open({
                 title: 'Reservar Hab. ' + room.code, action: 'Confirmar reserva', success: 'Reserva confirmada.',
                 fields: [{ name: 'guestName', label: 'Nombre del huésped', required: true, minLength: 2, maxLength: 80 }],
                 body: values => ({
@@ -301,7 +323,7 @@ const roomState = room => !room.active ? 'Fuera de servicio'
 
 function Amenities({ list }) {
   const text = amenityText(list);
-  return text ? <p className="text-gray">Servicios: {text}</p> : null;
+  return text ? <p className="amenities">Servicios: {text}</p> : null;
 }
 
 /** Añade a las habitaciones del tablero los servicios que informa el catálogo. */
@@ -309,24 +331,18 @@ const withAmenities = (rooms, catalog) => rooms.map(room => ({
   ...room, amenities: catalog?.rooms.find(entry => entry.id === room.id)?.amenities,
 }));
 
-function RoomList({ title, rooms, action, headerAction }) {
+function RoomList({ title, icon = BedDouble, rooms, action, headerAction, empty }) {
   return (
     <section className="admin-panel">
-      <div className="room-list-heading">
-        <h2>{title}</h2>
-        {headerAction}
-      </div>
-      {rooms.length === 0 && <p className="text-gray mt-2">No hay habitaciones en esta lista.</p>}
+      <SectionHeading icon={icon} title={title}>{headerAction}</SectionHeading>
+      {rooms.length === 0 && (empty ?? <EmptyState icon={BedDouble} title="No hay habitaciones en esta lista." />)}
       <ul className="room-grid">
         {rooms.map(room => (
-          <li className="room-tile" key={room.id}>
-            <h3>Hab. {room.code}</h3>
-            <p>{room.category}</p>
-            <RoomStateBadge state={roomState(room)} />
+          <RoomTile key={room.id} number={room.code} type={room.category} state={roomState(room)}>
             <p>Aseo: <strong>{room.cleanStatus === 'dirty' ? 'Sucia' : 'Limpia'}</strong></p>
             <Amenities list={room.amenities} />
             {action?.(room)}
-          </li>
+          </RoomTile>
         ))}
       </ul>
     </section>
@@ -338,14 +354,24 @@ function Cleaning({ board, open, pending }) {
     const status = room.cleanStatus === 'dirty' ? 'clean' : 'dirty';
     const label = status === 'clean' ? 'Marcar limpia' : 'Marcar sucia';
     return (
-      <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => open({
+      <button type="button" className={`admin-btn ${status === 'clean' ? 'admin-btn-primary' : ''}`} onClick={() => open({
         title: label + ' · Hab. ' + room.code, action: label, success: 'Estado de aseo actualizado.',
         body: () => ({ action: 'room_clean', roomId: room.id, status }),
       })}>{label}</button>
     );
   };
-  return <RoomList title={pending ? 'Aseo pendiente' : 'Estado de habitaciones'} action={mark}
-    rooms={pending ? board.rooms.filter(room => room.cleanStatus === 'dirty') : board.rooms} />;
+  const dirty = board.rooms.filter(room => room.cleanStatus === 'dirty');
+  return (
+    <>
+      <dl className="metric-grid" aria-label="Resumen de aseo">
+        <Metric className="tone-dirty" icon={SprayCan} label="Por limpiar" value={dirty.length} />
+        <Metric className="tone-available" icon={CircleCheck} label="Limpias" value={board.rooms.length - dirty.length} />
+      </dl>
+      <RoomList title={pending ? 'Aseo pendiente' : 'Estado de habitaciones'} icon={pending ? SprayCan : ClipboardList}
+        action={mark} rooms={pending ? dirty : board.rooms}
+        empty={pending ? <EmptyState icon={CircleCheck} title="Todo al día">No hay habitaciones pendientes de aseo.</EmptyState> : undefined} />
+    </>
+  );
 }
 
 function Rooms({ board, user, open, version }) {
@@ -371,90 +397,156 @@ function Rooms({ board, user, open, version }) {
     fields: [...fields, { name: 'active', label: 'En servicio', options: { yes: 'Sí', no: 'No' } }],
     body: values => ({ path: '/rooms/' + room.id, method: 'PATCH', id: room.id, ...data(values), active: values.active === 'yes' }),
   });
+  const currentState = room => {
+    if (!room.active) return 'Fuera de servicio';
+    const today = board.rooms.find(entry => entry.id === room.id);
+    return today ? roomState(today) : null;
+  };
   return (
     <>
+      <RoomSummary states={board.rooms.map(roomState)} />
       <section className="admin-panel">
-        <h2>Habitaciones y tarifas</h2>
-        {user.role === 'admin' && (
-          <button type="button" className="admin-btn admin-btn-primary mt-2" disabled={!resource.data && !resource.error} onClick={() => open({
-            title: 'Nueva habitación', action: 'Crear habitación', success: 'Habitación creada.',
-            fields: [{ name: 'code', label: 'Número o código', required: true, maxLength: 20 }, ...fields],
-            body: values => ({ path: '/rooms', code: values.code, ...data(values) }),
-          })}>Nueva habitación</button>
-        )}
+        <SectionHeading icon={BedDouble} title="Habitaciones y tarifas">
+          {user.role === 'admin' && (
+            <button type="button" className="admin-btn admin-btn-primary" disabled={!resource.data && !resource.error} onClick={() => open({
+              title: 'Nueva habitación', action: 'Crear habitación', success: 'Habitación creada.',
+              fields: [{ name: 'code', label: 'Número o código', required: true, maxLength: 20 }, ...fields],
+              body: values => ({ path: '/rooms', code: values.code, ...data(values) }),
+            })}><Plus size={18} aria-hidden="true" /> Nueva habitación</button>
+          )}
+        </SectionHeading>
         {resource.error && <p className="text-red" role="alert">{resource.error}</p>}
+        {!resource.data && !resource.error && <p role="status">Cargando habitaciones…</p>}
+        {resource.data?.rooms.length === 0 && (
+          <EmptyState icon={BedDouble} title="Aún no hay habitaciones">Usa «Nueva habitación» para registrar la primera.</EmptyState>
+        )}
         <ul className="staff-grid">
           {resource.data?.rooms.map(room => (
-            <li className="staff-card" key={room.id}>
-              <h3>Hab. {room.code} · {room.category}</h3>
-              <p>{room.capacity} personas · {money(room.nightlyRate)} por noche</p>
+            <li className={`staff-card ${room.active ? '' : 'is-muted'}`} key={room.id}>
+              <div className="card-top">
+                <h3>Hab. {room.code} · {room.category}</h3>
+                {currentState(room) && <RoomStateBadge state={currentState(room)} />}
+              </div>
+              <p className="card-figure">{money(room.nightlyRate)} <small>por noche</small></p>
+              <p>Capacidad: {room.capacity} personas</p>
               <Amenities list={room.amenities} />
-              {!room.active && <p>Fuera de servicio</p>}
-              {user.role === 'admin' && <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => edit(room)}>Editar</button>}
+              {user.role === 'admin' && <button type="button" className="admin-btn" onClick={() => edit(room)}>Editar</button>}
             </li>
           ))}
         </ul>
       </section>
-      <RoomList title="Estado actual" rooms={withAmenities(board.rooms, resource.data)} />
+      <RoomList title="Estado actual" icon={ClipboardList} rooms={withAmenities(board.rooms, resource.data)} />
     </>
   );
 }
 
 function Inventory({ board, open }) {
+  const products = board.items.filter(item => item.kind === 'product');
+  const soldOut = products.filter(item => item.active && item.stock <= 0);
   return (
-    <section className="admin-panel">
-      <h2>Inventario y servicios</h2>
-      <button type="button" className="admin-btn admin-btn-primary mt-2" onClick={() => open({
-        title: 'Nuevo producto o servicio', action: 'Crear', success: 'Registro creado.',
-        fields: values => [
-          { name: 'name', label: 'Nombre', required: true, minLength: 2, maxLength: 60 },
-          { name: 'kind', label: 'Tipo', options: { product: 'Producto con existencias', service: 'Servicio' } },
-          { name: 'price', label: 'Precio (COP)', min: 1, ...number },
-          ...(values.kind === 'service' ? [] : [{ name: 'stock', label: 'Existencias', min: 0, ...number }]),
-        ],
-        body: values => ({
-          action: 'item_create', name: values.name, kind: values.kind, price: Number(values.price),
-          ...(values.kind === 'product' && { stock: Number(values.stock) }),
-        }),
-      })}>Nuevo producto o servicio</button>
-      <ul className="staff-grid">
-        {board.items.map(item => (
-          <li className="staff-card" key={item.id}>
-            <h3>{item.name}</h3>
-            <p>{money(item.price)} · {item.kind === 'product' ? 'Existencias: ' + item.stock : 'Servicio'}{!item.active && ' · Inactivo'}</p>
-            <div className="staff-controls mt-2">
-              {item.kind === 'product' && (
-                <button type="button" className="admin-btn staff-secondary" onClick={() => open({
-                  title: 'Agregar existencias · ' + item.name, action: 'Agregar', success: 'Existencias actualizadas.',
-                  fields: [{ name: 'quantity', label: 'Unidades que ingresan', min: 1, ...number }],
-                  body: values => ({ action: 'item_restock', id: item.id, quantity: Number(values.quantity) }),
-                })}>Agregar existencias</button>
-              )}
-              <button type="button" className="admin-btn staff-secondary" onClick={() => open({
-                title: 'Editar ' + item.name, action: 'Guardar', success: 'Registro actualizado.',
-                initial: { price: String(item.price), active: item.active ? 'yes' : 'no' },
-                fields: [{ name: 'price', label: 'Precio (COP)', min: 1, ...number }, { name: 'active', label: 'Disponible', options: { yes: 'Sí', no: 'No' } }],
-                body: values => ({ action: 'item_update', id: item.id, price: Number(values.price), active: values.active === 'yes' }),
-              })}>Editar</button>
-            </div>
-          </li>
-        ))}
-      </ul>
-    </section>
+    <>
+      <dl className="metric-grid" aria-label="Resumen de inventario">
+        <Metric className="tone-available" icon={Package} label="Productos" value={products.length} />
+        <Metric className="tone-occupied" icon={ShoppingBag} label="Servicios" value={board.items.length - products.length} />
+        <Metric className="tone-off" icon={PackageX} label="Productos agotados" value={soldOut.length} />
+      </dl>
+      <section className="admin-panel">
+        <SectionHeading icon={ShoppingBag} title="Inventario y servicios">
+          <button type="button" className="admin-btn admin-btn-primary" onClick={() => open({
+            title: 'Nuevo producto o servicio', action: 'Crear', success: 'Registro creado.',
+            fields: values => [
+              { name: 'name', label: 'Nombre', required: true, minLength: 2, maxLength: 60 },
+              { name: 'kind', label: 'Tipo', options: { product: 'Producto con existencias', service: 'Servicio' } },
+              { name: 'price', label: 'Precio (COP)', min: 1, ...number },
+              ...(values.kind === 'service' ? [] : [{ name: 'stock', label: 'Existencias', min: 0, ...number }]),
+            ],
+            body: values => ({
+              action: 'item_create', name: values.name, kind: values.kind, price: Number(values.price),
+              ...(values.kind === 'product' && { stock: Number(values.stock) }),
+            }),
+          })}><Plus size={18} aria-hidden="true" /> Nuevo producto o servicio</button>
+        </SectionHeading>
+        {board.items.length === 0 && (
+          <EmptyState icon={Package} title="Aún no hay productos ni servicios">Usa «Nuevo producto o servicio» para registrar el primero.</EmptyState>
+        )}
+        <ul className="staff-grid">
+          {board.items.map(item => {
+            const empty = item.kind === 'product' && item.stock <= 0;
+            return (
+              <li className={`staff-card ${!item.active ? 'is-muted' : empty ? 'is-alert' : ''}`} key={item.id}>
+                <div className="card-top">
+                  <h3>{item.name}</h3>
+                  <span className="tag is-info">{item.kind === 'product' ? 'Producto' : 'Servicio'}</span>
+                </div>
+                <p className="card-figure">{money(item.price)}</p>
+                {item.kind === 'product' && <p>Existencias: <strong>{item.stock}</strong></p>}
+                {empty && <span className="tag is-bad">Agotado</span>}
+                {!item.active && <span className="tag">Inactivo</span>}
+                <div className="staff-controls">
+                  {item.kind === 'product' && (
+                    <button type="button" className="admin-btn" onClick={() => open({
+                      title: 'Agregar existencias · ' + item.name, action: 'Agregar', success: 'Existencias actualizadas.',
+                      fields: [{ name: 'quantity', label: 'Unidades que ingresan', min: 1, ...number }],
+                      body: values => ({ action: 'item_restock', id: item.id, quantity: Number(values.quantity) }),
+                    })}>Agregar existencias</button>
+                  )}
+                  <button type="button" className="admin-btn" onClick={() => open({
+                    title: 'Editar ' + item.name, action: 'Guardar', success: 'Registro actualizado.',
+                    initial: { price: String(item.price), active: item.active ? 'yes' : 'no' },
+                    fields: [{ name: 'price', label: 'Precio (COP)', min: 1, ...number }, { name: 'active', label: 'Disponible', options: { yes: 'Sí', no: 'No' } }],
+                    body: values => ({ action: 'item_update', id: item.id, price: Number(values.price), active: values.active === 'yes' }),
+                  })}>Editar</button>
+                </div>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </>
   );
 }
 
 function Overview({ board }) {
-  const count = state => board.rooms.filter(room => roomState(room) === state).length;
+  const states = board.rooms.map(roomState);
+  const ready = states.filter(state => state === 'Disponible').length;
+  const owing = board.stays.filter(stay => stay.account.balance > 0);
+  const balance = owing.reduce((sum, stay) => sum + stay.account.balance, 0);
+  const arrivals = (board.arrivals ?? []).filter(item => item.checkIn <= board.today && item.checkOut > board.today).length;
+  const dirty = board.rooms.filter(room => room.cleanStatus === 'dirty').length;
   return (
     <>
-      <section className="admin-panel">
-        <h2>Tablero del hotel · {board.today}</h2>
-        <p className="mt-2">Disponibles {count('Disponible')} · Ocupadas {count('Ocupada')} · Pendientes de aseo {count('Pendiente de aseo')}</p>
-        <p>Saldo pendiente de huéspedes alojados: {money(board.stays.reduce((sum, stay) => sum + Math.max(0, stay.account.balance), 0))}</p>
-        <p className="mt-2"><Link to="/admin/cash">Ver ingresos del día en Caja</Link> · <Link to="/admin/departures">Ver estadías</Link></p>
-      </section>
-      <RoomList title="Habitaciones" rooms={board.rooms} />
+      <DashboardHero date={board.today} title="Tablero del hotel"
+        detail={`${ready} de ${board.rooms.length} habitaciones listas para ingreso`}
+        actions={[
+          { to: '/admin/reception', label: 'Registrar llegada', icon: LogIn },
+          { to: '/admin/departures', label: 'Ver estadías', icon: Users },
+          { to: '/admin/cash', label: 'Ver ingresos del día en Caja', icon: Wallet },
+        ]} />
+      <RoomSummary states={states}>
+        <Metric className="is-feature is-wide" icon={Wallet} label="Saldo pendiente" value={money(balance)}
+          note="De huéspedes alojados." />
+      </RoomSummary>
+      <div className="dash-layout">
+        <RoomList title="Habitaciones" rooms={board.rooms}
+          headerAction={board.rooms.length > 0 && <Link className="admin-btn" to="/admin/rooms">Gestionar habitaciones</Link>}
+          empty={(
+            <EmptyState icon={BedDouble} title="Aún no hay habitaciones">
+              <Link className="admin-btn admin-btn-primary" to="/admin/rooms">Gestionar habitaciones</Link>
+            </EmptyState>
+          )} />
+        <section className="admin-panel">
+          <SectionHeading icon={ListChecks} title="Pendientes" />
+          <TodoList items={[
+            { to: '/admin/reception', label: 'Llegadas por registrar', count: arrivals, detail: 'Reservas con ingreso para hoy o antes' },
+            { to: '/admin/housekeeping', label: 'Aseo pendiente', count: dirty, detail: 'Habitaciones por limpiar' },
+            {
+              to: '/admin/cash', label: 'Cuentas por cobrar en Caja', count: owing.length,
+              detail: owing.length ? money(balance) + ' de huéspedes alojados' : 'Huéspedes alojados al día',
+            },
+          ]} />
+          {!board.shift && <p className="text-gray text-sm mt-3">No hay turno de caja abierto.</p>}
+        </section>
+      </div>
     </>
   );
 }
@@ -466,7 +558,7 @@ const VIEWS = {
   availability: ({ board, extra, refreshButton }) => (
     <>
       <RoomSummary states={board.rooms.map(roomState)} />
-      <RoomList title="Habitaciones de hoy" rooms={withAmenities(board.rooms, extra.data)} headerAction={refreshButton} />
+      <RoomList title="Habitaciones de hoy" icon={CalendarCheck} rooms={withAmenities(board.rooms, extra.data)} headerAction={refreshButton} />
     </>
   ),
   rooms: Rooms,

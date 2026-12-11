@@ -17,8 +17,20 @@ export function RoomStateBadge({ state }) {
   );
 }
 
+/** Tarjeta de habitación: número visible, tipo y estado; el detalle va en `children`. */
+export function RoomTile({ number, type, state, children }) {
+  return (
+    <li className={`room-tile tone-${STATES[state].tone}`}>
+      <h3 className="room-number"><small>Hab.</small> {number}</h3>
+      <p className="room-tile-type">{type}</p>
+      <RoomStateBadge state={state} />
+      {children}
+    </li>
+  );
+}
+
 /** Conteo por estado; `states` es la lista de estados de las habitaciones mostradas. */
-export function RoomSummary({ states }) {
+export function RoomSummary({ states, children }) {
   return (
     <dl className="metric-grid" aria-label="Resumen de habitaciones">
       {Object.entries(STATES).map(([state, { tone, plural, Icon }]) => (
@@ -27,6 +39,7 @@ export function RoomSummary({ states }) {
           <dd>{states.filter(item => item === state).length}</dd>
         </div>
       ))}
+      {children}
     </dl>
   );
 }

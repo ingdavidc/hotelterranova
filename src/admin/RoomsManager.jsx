@@ -1,6 +1,12 @@
 import { useState } from 'react';
 import { useAdmin } from './AdminContext.js';
-import { Plus, Trash2 } from 'lucide-react';
+import { BedDouble, Plus, Trash2 } from 'lucide-react';
+import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
+import { EmptyState, SectionHeading } from './ui.jsx';
+
+const roomState = room => room.status === 'mantenimiento' ? 'Fuera de servicio'
+  : room.status === 'ocupada' ? 'Ocupada'
+    : room.cleanStatus === 'sucia' ? 'Pendiente de aseo' : 'Disponible';
 
 export default function RoomsManager() {
   const { rooms, updateRoomStatus, updateCleanStatus, toggleOnlineStatus, addPhysicalRoom, deletePhysicalRoom } = useAdmin();
@@ -26,19 +32,18 @@ export default function RoomsManager() {
 
   return (
     <div className="admin-rooms-manager">
-      <div className="admin-panel mb-4">
-        <div className="admin-panel-header">
-          <h2><Plus size={20} className="inline mr-2"/> Registrar Nueva Habitación Física</h2>
-        </div>
+      <RoomSummary states={rooms.map(roomState)} />
+      <section className="admin-panel create-panel">
+        <SectionHeading icon={Plus} title="Registrar Nueva Habitación Física" />
         <form className="admin-form" onSubmit={handleAddRoom}>
-          <div className="grid-2-cols">
+          <div className="field-row">
             <div className="form-group">
-              <label>Número de Habitación</label>
-              <input type="number" className="admin-input" required placeholder="Ej. 401" value={newRoomId} onChange={e=>setNewRoomId(e.target.value)} />
+              <label htmlFor="new-room-number">Número de Habitación</label>
+              <input id="new-room-number" type="number" className="admin-input" required placeholder="Ej. 401" value={newRoomId} onChange={e=>setNewRoomId(e.target.value)} />
             </div>
             <div className="form-group">
-              <label>Tipo de Habitación (Categoría CMS)</label>
-              <select className="admin-select" value={newRoomType} onChange={e=>setNewRoomType(e.target.value)}>
+              <label htmlFor="new-room-type">Tipo de Habitación (Categoría CMS)</label>
+              <select id="new-room-type" className="admin-select" value={newRoomType} onChange={e=>setNewRoomType(e.target.value)}>
                 <option value="Estándar">Estándar</option>
                 <option value="Doble Superior">Doble Superior</option>
                 <option value="Suite Principal">Suite Principal</option>
@@ -46,30 +51,25 @@ export default function RoomsManager() {
               </select>
             </div>
           </div>
-          <button type="submit" className="admin-btn admin-btn-primary mt-2">Crear Habitación</button>
+          <button type="submit" className="admin-btn admin-btn-primary">Crear Habitación</button>
         </form>
-      </div>
+      </section>
 
-      <div className="admin-panel">
-        <div className="admin-panel-header">
-          <h2>Estado de Habitaciones Físicas</h2>
-          <div className="status-legend">
-            <span className="legend-item"><span className="dot bg-green"></span> Disponible</span>
-            <span className="legend-item"><span className="dot bg-blue"></span> Ocupada</span>
-            <span className="legend-item"><span className="dot bg-red"></span> Mantenimiento</span>
-            <span className="legend-item"><span className="dot bg-yellow"></span> Sucia</span>
-          </div>
-        </div>
-
-        <div className="rooms-grid">
+      <section className="admin-panel">
+        <SectionHeading icon={BedDouble} title="Estado de Habitaciones Físicas" />
+        {rooms.length === 0 && (
+          <EmptyState icon={BedDouble} title="Aún no hay habitaciones">Registra la primera con el formulario de arriba.</EmptyState>
+        )}
+        <ul className="staff-grid">
           {rooms.map(room => (
-            <div key={room.id} className={`room-admin-card status-${room.status} clean-${room.cleanStatus}`}>
-              <div className="room-card-header">
-                <h3>Hab. {room.id}</h3>
-                <span className="room-type">{room.type}</span>
+            <li key={room.id} className={`staff-card ${room.cleanStatus === 'sucia' ? 'is-alert' : ''}`}>
+              <div className="card-top">
+                <h3 className="room-number"><small>Hab.</small> {room.id}</h3>
+                <RoomStateBadge state={roomState(room)} />
               </div>
-              
-              <div className="room-controls">
+              <p className="room-tile-type">{room.type}</p>
+
+              <div className="card-controls">
                 <div className="control-group">
                   <label htmlFor={`room-status-${room.id}`}>Ocupación</label>
                   <select 
@@ -97,7 +97,7 @@ export default function RoomsManager() {
                   </select>
                 </div>
 
-                <div className="control-group switch-group">
+                <div className="control-group">
                   <label htmlFor={`room-online-${room.id}`}>Reserva en línea</label>
                   <label className="switch">
                     <input 
@@ -114,19 +114,13 @@ export default function RoomsManager() {
                 </div>
               </div>
 
-              <div style={{borderTop: '1px solid #dcdde1', marginTop: '10px', paddingTop: '10px', textAlign: 'right'}}>
-                <button 
-                  className="admin-btn admin-btn-danger" 
-                  style={{fontSize: '0.75rem', padding: '4px 8px', display: 'inline-flex', alignItems: 'center', gap: '4px'}}
-                  onClick={() => handleDelete(room.id)}
-                >
-                  <Trash2 size={12}/> Eliminar
-                </button>
-              </div>
-            </div>
+              <button type="button" className="admin-btn admin-btn-remove" onClick={() => handleDelete(room.id)}>
+                <Trash2 size={16} aria-hidden="true" /> Eliminar
+              </button>
+            </li>
           ))}
-        </div>
-      </div>
+        </ul>
+      </section>
     </div>
   );
 }

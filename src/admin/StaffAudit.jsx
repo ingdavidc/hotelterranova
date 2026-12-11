@@ -1,4 +1,6 @@
+import { History, RefreshCw } from 'lucide-react';
 import { useStaffResource } from './staffResource.js';
+import { EmptyState, SectionHeading } from './ui.jsx';
 
 const formatDate = new Intl.DateTimeFormat('es-CO', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'America/Bogota' });
 const actionLabels = {
@@ -15,6 +17,9 @@ const actionLabels = {
   'shift.cancel': 'Turno cancelado',
   'shift.restore': 'Turno restaurado',
 };
+const actionTone = action => action === 'staff.deactivate' || action === 'shift.cancel' ? 'is-bad'
+  : action.startsWith('shift.') ? 'is-info'
+    : action.includes('password') || action === 'staff.role' ? 'is-warn' : 'is-ok';
 
 export default function StaffAudit() {
   const { data, loading, error, refresh } = useStaffResource('/audit');
@@ -22,22 +27,24 @@ export default function StaffAudit() {
 
   return (
     <section className="admin-panel">
-      <div className="admin-panel-header">
-        <h2>Actividad del equipo</h2>
-        <button type="button" className="admin-btn staff-secondary" onClick={refresh}>Actualizar</button>
-      </div>
+      <SectionHeading icon={History} title="Actividad del equipo" description="Cambios en personal y turnos · hora de Bogotá">
+        <button type="button" className="admin-btn" onClick={refresh}>
+          <RefreshCw size={16} aria-hidden="true" /> Actualizar
+        </button>
+      </SectionHeading>
       {loading && <p role="status">Cargando actividad…</p>}
       {error && <p className="text-red" role="alert">{error}</p>}
-      {data && entries.length === 0 && <p className="text-gray">Todavía no hay cambios en personal o turnos.</p>}
+      {data && entries.length === 0 && <EmptyState icon={History} title="Todavía no hay cambios en personal o turnos." />}
       {entries.length > 0 && (
         <div className="admin-table-scroll" role="region" aria-label="Actividad de personal y turnos" tabIndex={0}>
-          <table className="admin-table">
+          <table className="admin-table audit-table">
             <thead><tr><th>Fecha y hora</th><th>Realizado por</th><th>Acción</th><th>Ficha o turno</th></tr></thead>
             <tbody>
               {entries.map(entry => (
                 <tr key={entry.id}>
-                  <td>{formatDate.format(new Date(entry.at))}</td><td>{entry.actorName}</td>
-                  <td>{actionLabels[entry.action] || entry.action}</td><td>{entry.targetName || '—'}</td>
+                  <td>{formatDate.format(new Date(entry.at))}</td><td><strong>{entry.actorName}</strong></td>
+                  <td><span className={`tag ${actionTone(entry.action)}`}>{actionLabels[entry.action] || entry.action}</span></td>
+                  <td>{entry.targetName || '—'}</td>
                 </tr>
               ))}
             </tbody>

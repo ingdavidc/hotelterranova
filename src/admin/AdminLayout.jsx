@@ -43,7 +43,9 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
   // Protección de URLs directas, recarga y atrás: fuera del perfil → inicio del perfil.
   const allowed = canAccess(profile, pathname, { managed });
-  const module = MODULES[moduleForPath(pathname)];
+  const moduleId = moduleForPath(pathname);
+  const module = MODULES[moduleId];
+  const ModuleIcon = ICONS[moduleId] ?? Hotel;
 
   // Menú móvil: queda abierto solo en la ruta donde se abrió.
   const [menuPath, setMenuPath] = useState(null);
@@ -62,6 +64,7 @@ export default function AdminLayout({ user, signOut, signOutError }) {
           <Hotel size={24} className="admin-brand-icon" aria-hidden="true" />
           <div>
             <h2 className="admin-brand-title">Terranova</h2>
+            <p className="admin-brand-sub">Panel del hotel</p>
           </div>
         </div>
 
@@ -106,13 +109,17 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
       <main className="admin-main">
         <header className="admin-header">
-          <div>
-            {module && <p className="admin-eyebrow">{GROUP_LABELS[module.group]}</p>}
-            <h1 className="admin-page-title">{module?.label ?? 'Sistema de Gestión'}</h1>
+          <div className="admin-heading">
+            <span className="admin-heading-icon"><ModuleIcon size={24} aria-hidden="true" /></span>
+            <div>
+              {module && <p className="admin-eyebrow">{GROUP_LABELS[module.group]}</p>}
+              <h1 className="admin-page-title">{module?.label ?? 'Sistema de Gestión'}</h1>
+            </div>
           </div>
           <div className="admin-user-info">
             {managed ? (
               <div className="staff-session-info">
+                <span className="admin-user-avatar" aria-hidden="true">{user.name.trim().charAt(0).toUpperCase()}</span>
                 <div><strong>{user.name}</strong><p className="text-sm text-gray">{PROFILES[profile].label}</p></div>
                 <button type="button" className="admin-btn staff-secondary staff-action" onClick={signOut}>
                   <LogOut size={16} aria-hidden="true" /> Cerrar sesión

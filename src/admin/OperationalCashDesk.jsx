@@ -1,6 +1,8 @@
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { ArrowDownToLine, ArrowUpFromLine, Banknote, Clock, History, ReceiptText, Wallet } from 'lucide-react';
 import AdminDialog from './AdminDialog';
+import { EmptyState, SectionHeading } from './ui.jsx';
 import { AccountSearch, Receivables, RefundForm, Refunds, TodayCollections } from './CashPanels.jsx';
 import { ENTRY_TYPES, METHODS, STATUSES, createCashSender, money, shiftReportCsv } from './cashLedger.js';
 import { staffRequest } from './staffApi.js';
@@ -197,7 +199,7 @@ function FolioDetail({ id, version, shiftId, intent, onIntent, onForm, example, 
       {resource.error && <p className="text-red" role="alert">{resource.error} <button className="admin-btn" onClick={resource.refresh}>Reintentar</button></p>}
       {folio && (
         <>
-          <dl className="staff-card-times">
+          <dl className="folio-figures mt-3">
             <div><dt>Cargo total:</dt><dd>{money(folio.charged)}</dd></div>
             <div><dt>Abonado:</dt><dd>{money(folio.paid)}</dd></div>
             <div><dt>Saldo:</dt><dd><strong>{balanceText(folio.balance)}</strong></dd></div>
@@ -447,50 +449,58 @@ export default function OperationalCashDesk({ user, fallback }) {
         </p>
       )}
       <dl className="metric-grid cash-metrics" aria-label="Cifras de caja">
-        <div className="metric">
-          <dt>Efectivo esperado</dt>
+        <div className="metric is-feature">
+          <dt><Wallet size={16} aria-hidden="true" /> Efectivo esperado</dt>
           <dd>{canOperate ? money(current.summary.expected) : '—'}</dd>
           <dd className="metric-note">{canOperate ? 'Del turno abierto.' : current ? 'El turno está a cargo de otra persona.' : 'Sin turno abierto.'}</dd>
         </div>
         <div className="metric tone-available">
-          <dt>Total cobrado hoy</dt>
+          <dt><Banknote size={16} aria-hidden="true" /> Total cobrado hoy</dt>
           <dd>{money(data.today.total)}</dd>
           <dd className="metric-note">Todos los medios · {isAdmin ? 'todos los turnos' : 'mis turnos'}.</dd>
         </div>
         <div className="metric tone-dirty">
-          <dt>Saldo pendiente</dt>
+          <dt><Clock size={16} aria-hidden="true" /> Saldo pendiente</dt>
           <dd>{money(data.receivables.total)}</dd>
           <dd className="metric-note">Por cobrar en {data.receivables.count} {data.receivables.count === 1 ? 'cuenta' : 'cuentas'}.</dd>
         </div>
       </dl>
       <section className="admin-panel">
-        <div className="staff-controls">
-          <h2>{current ? 'Caja abierta' : 'Caja sin turno'}</h2>
-          <button type="button" className="admin-btn staff-secondary" onClick={refresh} disabled={resource.loading}>Actualizar</button>
-        </div>
-        <p className="text-green mt-2" role="status">{notice}</p>
+        <SectionHeading icon={Wallet} title={current ? 'Caja abierta' : 'Caja sin turno'}>
+          <span className={current ? 'tag is-ok' : 'tag is-warn'}>{current ? 'Turno abierto' : 'Turno cerrado'}</span>
+          <button type="button" className="admin-btn" onClick={refresh} disabled={resource.loading}>Actualizar</button>
+        </SectionHeading>
+        <p className="notice-line" role="status">{notice}</p>
         {current && <p>A cargo de {current.openedName} desde {when(current.openedAt)} · fecha operativa {current.businessDate}</p>}
         {current && !canOperate && <p className="text-gray mt-2">Podrás abrir tu turno cuando se cierre el actual.</p>}
         {!canOperate && <p className="text-gray mt-2">Puedes consultar y abrir cuentas sin turno. El turno solo se necesita para mover dinero: cobros, pagos a proveedor y devoluciones.{!current && ' Pulsa «Abrir turno» para activar esos botones.'}</p>}
-        <div className="cash-actions">
-          {!current && <button type="button" className="admin-btn admin-btn-primary" onClick={() => form(openShift)}>Abrir turno</button>}
-          <button type="button" className={`admin-btn ${canOperate ? 'admin-btn-primary' : 'staff-secondary'}`} disabled={!canOperate} onClick={() => pickAccount('pay')}>Registrar cobro o abono</button>
-          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => form(supplier())}>Pago a proveedor (efectivo)</button>
-          <button type="button" className="admin-btn staff-secondary" disabled={!canOperate} onClick={() => pickAccount('refund')}>Solicitar devolución</button>
-          <button type="button" className="admin-btn staff-secondary" onClick={() => form(newFolio)}>Abrir cuenta de estadía</button>
+        {!current && (
+          <div className="cash-actions">
+            <button type="button" className="admin-btn admin-btn-primary" onClick={() => form(openShift)}>Abrir turno</button>
+          </div>
+        )}
+        <div className="cash-action-groups">
+          <div className="cash-action-group is-income">
+            <h3><ArrowDownToLine size={18} aria-hidden="true" /> Cobros y cuentas</h3>
+            <button type="button" className={`admin-btn ${canOperate ? 'admin-btn-primary' : ''}`} disabled={!canOperate} onClick={() => pickAccount('pay')}>Registrar cobro o abono</button>
+            <button type="button" className="admin-btn" onClick={() => form(newFolio)}>Abrir cuenta de estadía</button>
+            {canOperate && isAdmin && <button type="button" className="admin-btn" onClick={() => form(fundIn())}>Entrada de fondo</button>}
+          </div>
+          <div className="cash-action-group is-outcome">
+            <h3><ArrowUpFromLine size={18} aria-hidden="true" /> Egresos y devoluciones</h3>
+            <button type="button" className="admin-btn" disabled={!canOperate} onClick={() => form(supplier())}>Pago a proveedor (efectivo)</button>
+            <button type="button" className="admin-btn" disabled={!canOperate} onClick={() => pickAccount('refund')}>Solicitar devolución</button>
+            {canOperate && <button type="button" className="admin-btn" onClick={() => form(safeDrop())}>Retiro a caja fuerte</button>}
+          </div>
         </div>
         {canOperate && (
           <>
-            <h3 className="mt-3">Efectivo del turno</h3>
+            <h3 className="mt-4">Efectivo del turno</h3>
             <p className="text-sm text-gray">El fondo inicial es el efectivo con el que abrió la caja; no es un cobro.</p>
             <Summary summary={current.summary} />
-            <div className="cash-actions">
-              <button type="button" className="admin-btn staff-secondary" onClick={() => form(safeDrop())}>Retiro a caja fuerte</button>
-              {isAdmin && <button type="button" className="admin-btn staff-secondary" onClick={() => form(fundIn())}>Entrada de fondo</button>}
-            </div>
             <div className="cash-close">
-              <p className="text-sm text-gray">Cierre del turno: cuenta el efectivo y registra el arqueo.</p>
-              <button type="button" className="admin-btn admin-btn-close" onClick={() => form(closeShift())}>Cerrar turno</button>
+              <p className="text-sm">Cierre del turno: cuenta el efectivo y registra el arqueo.</p>
+              <button type="button" className="admin-btn admin-btn-danger" onClick={() => form(closeShift())}>Cerrar turno</button>
             </div>
             {current.summary.pending > 0 && <p className="text-gray mt-2">Hay {current.summary.pending} solicitudes pendientes. Administración debe decidirlas antes del cierre.</p>}
           </>
@@ -506,15 +516,15 @@ export default function OperationalCashDesk({ user, fallback }) {
       <Refunds refunds={data.refunds} isAdmin={isAdmin} onDecide={decideRefund} />
 
       <section className="admin-panel">
-        <h2>Pagos a proveedor y retiros en efectivo</h2>
-        {data.requests.length === 0 && <p className="text-gray mt-2">No hay solicitudes.</p>}
+        <SectionHeading icon={ArrowUpFromLine} title="Pagos a proveedor y retiros en efectivo" />
+        {data.requests.length === 0 && <EmptyState title="No hay solicitudes." />}
         <ul className="staff-grid">
           {data.requests.map(request => (
-            <li className="staff-card" key={request.id}>
+            <li className={`staff-card ${request.status === 'pending' ? 'is-alert' : ''}`} key={request.id}>
               <h3>{ENTRY_TYPES[request.kind]} · {money(request.amount)}</h3>
               <p>{request.reason}</p>
               <p className="text-sm text-gray">Turno {request.shiftId} · {request.actorName} · {when(request.createdAt)}</p>
-              <p>{STATUSES[request.status]}{request.decidedName && ' por ' + request.decidedName}
+              <p className="font-bold">{STATUSES[request.status]}{request.decidedName && ' por ' + request.decidedName}
                 {request.decidedAt && ' · ' + when(request.decidedAt)}</p>
               {request.decisionNote && <p className="text-sm text-gray">{request.decisionNote}</p>}
               {isAdmin && request.status === 'pending' && (
@@ -529,8 +539,8 @@ export default function OperationalCashDesk({ user, fallback }) {
       </section>
 
       <section className="admin-panel">
-        <h2>Cuentas de estadía</h2>
-        <p className="text-sm text-gray">Reúne alojamiento, consumos y pagos de una reserva. Sin búsqueda se sugieren hasta 100, primero las abiertas.</p>
+        <SectionHeading icon={ReceiptText} title="Cuentas de estadía"
+          description="Reúne alojamiento, consumos y pagos de una reserva. Sin búsqueda se sugieren hasta 100, primero las abiertas." />
         <AccountSearch id="cash-account-search" version={version} suggestions={data.folios}>
           {folio => (
             <li className="staff-card" key={folio.id}>
@@ -545,9 +555,8 @@ export default function OperationalCashDesk({ user, fallback }) {
       </section>
 
       <section className="admin-panel">
-        <h2>{isAdmin ? 'Historial de turnos' : 'Mis turnos de caja'}</h2>
-        <p className="text-sm text-gray">Últimos 30.</p>
-        {data.shifts.length === 0 && <p className="text-gray mt-2">No hay turnos de caja.</p>}
+        <SectionHeading icon={History} title={isAdmin ? 'Historial de turnos' : 'Mis turnos de caja'} description="Últimos 30." />
+        {data.shifts.length === 0 && <EmptyState icon={History} title="No hay turnos de caja." />}
         <ul className="staff-grid">
           {data.shifts.map(shift => (
             <li className="staff-card" key={shift.id}>

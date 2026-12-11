@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { CalendarDays, ChevronLeft, ChevronRight, Plus } from 'lucide-react';
 import AdminDialog from './AdminDialog';
+import { EmptyState, SectionHeading } from './ui.jsx';
 import { hotelDate } from './cash.js';
 import { PROFILES } from './roles.js';
 import { staffRequest } from './staffApi.js';
@@ -14,8 +15,12 @@ function addDays(day, count) {
   return value.toISOString().slice(0, 10);
 }
 
+function shiftDay(value) {
+  return dateDisplay.format(new Date(value.slice(0, 10) + 'T12:00:00Z'));
+}
+
 function shiftDate(value) {
-  return dateDisplay.format(new Date(value.slice(0, 10) + 'T12:00:00Z')) + ' · ' + value.slice(11, 16);
+  return shiftDay(value) + ' · ' + value.slice(11, 16);
 }
 
 function ShiftEditor({ shift, employees, day, onCancel, onSaved }) {
@@ -151,18 +156,14 @@ export default function StaffShifts({ personal = false }) {
 
   return (
     <section className="admin-panel">
-      <div className="admin-panel-header staff-heading">
-        <div>
-          <h2>{personal ? 'Mis turnos' : 'Turnos del equipo'}</h2>
-          <p className="text-sm text-gray">Horario de Bogotá</p>
-        </div>
+      <SectionHeading icon={CalendarDays} title={personal ? 'Mis turnos' : 'Turnos del equipo'} description="Horario de Bogotá">
         {!personal && (
-          <button type="button" className="admin-btn admin-btn-primary staff-action"
+          <button type="button" className="admin-btn admin-btn-primary"
             disabled={activeEmployees.length === 0 || !rangeValid} onClick={() => setDialog({ kind: 'edit' })}>
             <Plus size={18} aria-hidden="true" /> Programar turno
           </button>
         )}
-      </div>
+      </SectionHeading>
       <div className="staff-filters">
         <div className="form-group">
           <label htmlFor="shift-from">Desde</label>
@@ -182,45 +183,49 @@ export default function StaffShifts({ personal = false }) {
           </div>
         )}
       </div>
-      <div className="staff-controls">
-        <button type="button" className="admin-btn staff-secondary staff-action" disabled={!rangeValid} onClick={() => moveRange(-7)}>
+      <div className="range-controls">
+        <button type="button" className="admin-btn" disabled={!rangeValid} onClick={() => moveRange(-7)}>
           <ChevronLeft size={16} aria-hidden="true" /> 7 días antes
         </button>
-        <button type="button" className="admin-btn staff-secondary staff-action" disabled={!rangeValid} onClick={() => moveRange(7)}>
+        <button type="button" className="admin-btn" disabled={!rangeValid} onClick={() => moveRange(7)}>
           7 días después <ChevronRight size={16} aria-hidden="true" />
         </button>
-        <label className="staff-action"><input type="checkbox" checked={includeCancelled} onChange={event => setIncludeCancelled(event.target.checked)} /> Mostrar cancelados</label>
+        <label className="check-line"><input type="checkbox" checked={includeCancelled} onChange={event => setIncludeCancelled(event.target.checked)} /> Mostrar cancelados</label>
       </div>
-      <p className="text-green mt-2" role="status">{notice}</p>
+      <p className="notice-line mt-2" role="status">{notice}</p>
       {!rangeValid && <p className="text-red" role="alert">Ingresa un rango de fechas válido.</p>}
       {directory.error && <p className="text-red" role="alert">{directory.error} <button className="admin-btn" onClick={directory.refresh}>Reintentar</button></p>}
       {schedule.error && <p className="text-red" role="alert">{schedule.error} <button className="admin-btn" onClick={schedule.refresh}>Reintentar</button></p>}
       {schedule.loading && <p role="status">Cargando turnos…</p>}
-      {rangeValid && !schedule.loading && !schedule.error && shifts.length === 0 && <p className="text-gray mt-2">No hay turnos para este período.</p>}
+      {rangeValid && !schedule.loading && !schedule.error && shifts.length === 0 && <EmptyState icon={CalendarDays} title="No hay turnos para este período." />}
       <ul className="staff-grid">
         {shifts.map(shift => (
-          <li className="staff-card" key={shift.id}>
+          <li className={`staff-card ${shift.cancelled ? 'is-muted' : ''}`} key={shift.id}>
             <div className="staff-card-header">
               <CalendarDays size={20} aria-hidden="true" />
               <h3>{personal ? PROFILES[shift.role]?.label || 'Turno' : shift.employeeName}</h3>
-              {shift.cancelled && <span className="staff-status">Cancelado</span>}
+              <span className={shift.cancelled ? 'tag is-bad' : 'tag is-ok'}>{shift.cancelled ? 'Cancelado' : 'Programado'}</span>
             </div>
             {!personal && <p className="text-sm text-gray">{PROFILES[shift.role]?.label}</p>}
-            <dl className="staff-card-times">
-              <div><dt>Inicio</dt><dd>{shiftDate(shift.startsAt)}</dd></div>
-              <div><dt>Fin</dt><dd>{shiftDate(shift.endsAt)}</dd></div>
+            <dl className="shift-times">
+              {[['Inicio', shift.startsAt], ['Fin', shift.endsAt]].map(([label, value]) => (
+                <div key={label}>
+                  <dt>{label}</dt>
+                  <dd><strong>{value.slice(11, 16)}</strong> <span>{shiftDay(value)}</span></dd>
+                </div>
+              ))}
             </dl>
             {shift.notes && <p>{shift.notes}</p>}
             {!personal && !shift.cancelled && (
-              <div className="staff-controls mt-2">
-                <button type="button" className="admin-btn staff-secondary" onClick={() => setDialog({ kind: 'edit', shift })}
+              <div className="staff-controls">
+                <button type="button" className="admin-btn" onClick={() => setDialog({ kind: 'edit', shift })}
                   aria-label={'Editar turno de ' + shift.employeeName}>Editar</button>
-                <button type="button" className="admin-btn staff-secondary" onClick={() => setDialog({ kind: 'status', shift })}
+                <button type="button" className="admin-btn admin-btn-remove" onClick={() => setDialog({ kind: 'status', shift })}
                   aria-label={'Cancelar turno de ' + shift.employeeName}>Cancelar turno</button>
               </div>
             )}
             {!personal && shift.cancelled && (
-              <button type="button" className="admin-btn staff-secondary mt-2" onClick={() => setDialog({ kind: 'status', shift })}
+              <button type="button" className="admin-btn" onClick={() => setDialog({ kind: 'status', shift })}
                 aria-label={'Restaurar turno de ' + shift.employeeName}>Restaurar turno</button>
             )}
           </li>

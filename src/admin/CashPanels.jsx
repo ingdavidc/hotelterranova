@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
+import { Banknote, CircleCheck, Clock, Undo2 } from 'lucide-react';
 import AdminDialog from './AdminDialog';
+import { EmptyState, SectionHeading } from './ui.jsx';
 import { METHODS, REFUND_KINDS, STATUSES, money } from './cashLedger.js';
 import { useStaffResource } from './staffResource.js';
 
@@ -50,8 +52,8 @@ export function AccountSearch({ id, version, suggestions, openOnly = false, chil
 export function TodayCollections({ today, isAdmin, onOpen }) {
   return (
     <section className="admin-panel" aria-label="Cobros del día">
-      <h2>Cobros del día · {isAdmin ? 'todos los turnos' : 'mis turnos'}</h2>
-      <p className="text-sm text-gray">{today.date}, hora de Bogotá. No incluye el fondo inicial de la caja.</p>
+      <SectionHeading icon={Banknote} title={`Cobros del día · ${isAdmin ? 'todos los turnos' : 'mis turnos'}`}
+        description={`${today.date}, hora de Bogotá. No incluye el fondo inicial de la caja.`} />
       <dl className="cash-breakdown">
         <div><dt>Total cobrado:</dt><dd><strong>{money(today.total)}</strong></dd></div>
         {Object.entries(METHODS).map(([key, label]) => <div key={key}><dt>{label}:</dt><dd>{money(today[key])}</dd></div>)}
@@ -87,15 +89,15 @@ export function Receivables({ receivables, onOpen }) {
   const { count, total, accounts } = receivables;
   return (
     <section className="admin-panel" aria-label="Saldos pendientes del hotel">
-      <h2>Saldos pendientes del hotel</h2>
+      <SectionHeading icon={Clock} title="Saldos pendientes del hotel"
+        description="Todas las cuentas de estadía abiertas con saldo, sin importar el turno." />
       <p className="cash-total">{money(total)} por cobrar en {count} {count === 1 ? 'cuenta' : 'cuentas'}</p>
-      <p className="text-sm text-gray">Todas las cuentas de estadía abiertas con saldo, sin importar el turno.</p>
-      {count === 0 && <p className="text-gray mt-2">No hay saldos pendientes.</p>}
+      {count === 0 && <EmptyState icon={CircleCheck} title="No hay saldos pendientes." />}
       <ul className="staff-grid">
         {accounts.map(account => (
-          <li className="staff-card" key={account.id}>
+          <li className="staff-card is-alert" key={account.id}>
             <h3>{account.reference} · {account.label}</h3>
-            <p>Debe {money(account.balance)}</p>
+            <p className="card-figure">Debe {money(account.balance)}</p>
             <button type="button" className="admin-btn staff-secondary mt-2" aria-label={'Cobrar cuenta ' + account.reference}
               onClick={() => onOpen(account.id)}>Ver y cobrar</button>
           </li>
@@ -111,12 +113,12 @@ export function Receivables({ receivables, onOpen }) {
 export function Refunds({ refunds, isAdmin, onDecide }) {
   return (
     <section className="admin-panel" aria-label="Devoluciones">
-      <h2>Devoluciones</h2>
-      <p className="text-sm text-gray">Una solicitud pendiente no mueve dinero. Administración la confirma después de entregar o devolver el valor.</p>
-      {refunds.length === 0 && <p className="text-gray mt-2">No hay devoluciones.</p>}
+      <SectionHeading icon={Undo2} title="Devoluciones"
+        description="Una solicitud pendiente no mueve dinero. Administración la confirma después de entregar o devolver el valor." />
+      {refunds.length === 0 && <EmptyState icon={Undo2} title="No hay devoluciones." />}
       <ul className="staff-grid">
         {refunds.map(refund => (
-          <li className="staff-card" key={refund.id}>
+          <li className={`staff-card ${refund.status === 'pending' ? 'is-alert' : ''}`} key={refund.id}>
             <h3>{money(refund.amount)} · {METHODS[refund.method]}</h3>
             <p>{refund.account}</p>
             <p>{REFUND_KINDS[refund.kind]}: {refund.reason}</p>

@@ -1,7 +1,11 @@
 import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './AdminContext.js';
-import { Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X } from 'lucide-react';
+import {
+  Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X,
+  BedDouble, IdCard, KeyRound, LogIn, SprayCan, Users, Wallet,
+} from 'lucide-react';
+import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
@@ -112,9 +116,9 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const coAccommodationTotal = accommodationPaid(checkoutRoom);
   const coPending = checkoutRoom?.account ? Math.max(0, checkoutRoom.account.balance) : pendingTotal(checkoutRoom);
 
-  const openCheckout = (room) => {
+  const openCheckout = (room, now) => {
     const days = room.checkinDate
-      ? Math.ceil(Math.abs(Date.now() - new Date(room.checkinDate)) / (1000 * 60 * 60 * 24)) || 1
+      ? Math.ceil(Math.abs(now - new Date(room.checkinDate)) / (1000 * 60 * 60 * 24)) || 1
       : 1;
     setCoDays(days);
     setCoPaymentMethod('Efectivo');
@@ -360,9 +364,9 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             </div>
 
             <hr className="my-4"/>
-            <div className="bg-gray-100 p-4 rounded" style={{ backgroundColor: '#f8f9fa', border: '1px solid #ddd' }}>
-              <h3 className="mb-3 font-bold text-lg" style={{ color: '#2f3640' }}>Resumen de Cuenta</h3>
-              <div className="grid-2-cols" style={{ gap: '20px' }}>
+            <div className="modal-block">
+              <h3><Wallet size={18} aria-hidden="true" /> Resumen de Cuenta</h3>
+              <div className="grid-2-cols">
                 <div>
                   <div className="flex justify-between mb-2">
                     <span className="text-sm">Días Hospedado:</span>
@@ -380,7 +384,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                   {live && coPending > 0 && !hotel.canPay && <p className="text-sm text-red">Para cobrar, abra su turno en Caja.</p>}
                 </div>
                 <div style={{ display: 'flex', flexDirection: 'column', justifyContent: 'space-between' }}>
-                  <div className="flex justify-between mb-2 text-xl font-bold" style={{ color: 'var(--color-primary)', borderBottom: '2px solid var(--color-primary)', paddingBottom: '10px' }}>
+                  <div className="total-due">
                     <span>Saldo a Cobrar:</span>
                     <span>$ {coPending.toLocaleString()}</span>
                   </div>
@@ -416,7 +420,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             {checkoutError && <p role="alert" className="text-sm mt-2 text-red">{checkoutError}</p>}
             <div className="admin-dialog-actions">
               <button className="admin-btn admin-btn-danger" onClick={confirmCheckOut} disabled={busy}>Confirmar Check-Out y Liberar</button>
-              <button className="admin-btn" style={{backgroundColor: '#ccc'}} onClick={closeCheckout}>Cancelar</button>
+              <button className="admin-btn" onClick={closeCheckout}>Cancelar</button>
             </div>
         </AdminDialog>
       )}
@@ -425,7 +429,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
       {extraRoomId && (
         <AdminDialog title={`Añadir consumos · Hab. ${extraRoomId}`} onCancel={handleCancelExtra}>
             
-            <form onSubmit={handleAddExtraToCart} className="mt-4" style={{ backgroundColor: '#f8f9fa', padding: '15px', borderRadius: '8px', border: '1px solid #eee' }}>
+            <form onSubmit={handleAddExtraToCart} className="modal-block">
               <h4 className="mb-2 text-sm text-gray">1. Agregar producto a la lista</h4>
               <div className="form-group mb-2">
                 <label htmlFor="extra-catalog-item" style={{ fontSize: '0.8rem' }}>Seleccionar Inventario</label>
@@ -470,12 +474,12 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
               <div className="form-group mb-2">
                 <label style={{ fontSize: '0.8rem' }}>Estado del Pago</label>
-                <div style={{display: 'flex', gap: '15px', marginTop: '5px', fontSize: '0.85rem'}}>
-                  <label style={{display: 'flex', alignItems: 'center', gap: '5px'}}>
+                <div className="radio-row">
+                  <label className="check-line">
                     <input type="radio" name="payStatus" checked={!extraIsPaid} onChange={() => setExtraIsPaid(false)} />
                     Cargar a habitación
                   </label>
-                  <label style={{display: 'flex', alignItems: 'center', gap: '5px'}}>
+                  <label className="check-line">
                     <input type="radio" name="payStatus" checked={extraIsPaid} disabled={live && !hotel.canPay} onChange={() => setExtraIsPaid(true)} />
                     Pago Inmediato
                   </label>
@@ -499,7 +503,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               {extraCart.length === 0 ? (
                 <p className="text-sm text-gray italic text-center p-4 bg-gray-50 border rounded">No hay productos en la lista</p>
               ) : (
-                <ul className="text-sm border rounded">
+                <ul className="text-sm cart-list">
                   {extraCart.map(item => (
                     <li key={item.id} className="flex justify-between items-center p-2 border-b">
                       <div>
@@ -508,7 +512,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                           Monto: ${item.amount} | Estado: {item.isPaid ? 'Pagado' : 'Pendiente'}
                         </div>
                       </div>
-                      <button type="button" aria-label={`Quitar ${item.desc}`} onClick={() => handleRemoveFromCart(item.id)} className="text-red hover:underline p-1" style={{color: '#e74c3c'}}><X size={16}/></button>
+                      <button type="button" aria-label={`Quitar ${item.desc}`} onClick={() => handleRemoveFromCart(item.id)} className="icon-btn"><X size={18} aria-hidden="true" /></button>
                     </li>
                   ))}
                 </ul>
@@ -544,23 +548,31 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               >
                 Guardar Todo en Habitación
               </button>
-              <button className="admin-btn" style={{backgroundColor: '#eee', color: '#333'}} onClick={handleCancelExtra}>Cancelar</button>
+              <button className="admin-btn" onClick={handleCancelExtra}>Cancelar</button>
             </div>
         </AdminDialog>
       )}
 
       {/* INTERFAZ NORMAL */}
-      <div role="status" className="text-green no-print">{notice}</div>
+      <div role="status" className="notice-line no-print">{notice}</div>
       <div className="no-print">
+        {/* En la operación persistente el resumen lo dibuja Llegadas. */}
+        {view === 'arrivals' && !live && (
+          <dl className="metric-grid" aria-label="Resumen de llegadas">
+            <Metric className="is-feature" icon={LogIn} label="Habitaciones listas" value={availableRooms.length} />
+            <Metric className="tone-occupied" icon={BedDouble} label="Ocupadas" value={occupiedRooms.length} />
+            <Metric className="tone-dirty" icon={SprayCan} label="Pendientes de aseo"
+              value={rooms.filter(r => r.cleanStatus === 'sucia').length} />
+          </dl>
+        )}
         {view === 'arrivals' && <div className="admin-panel">
-          <div className="admin-panel-header">
-            <h2>Registro de ingreso</h2>
-            <Link className="admin-btn admin-link-btn" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
-          </div>
+          <SectionHeading icon={LogIn} title="Registro de ingreso">
+            <Link className="admin-btn" to={MODULES.departures.path}>Ver estadías y salidas ({occupiedRooms.length})</Link>
+          </SectionHeading>
           <form className="admin-form arrival-form" onSubmit={handleCheckIn}>
             <div className="arrival-main">
             <section className="form-block">
-            <h3>Habitación y fechas</h3>
+            <h3><BedDouble size={18} aria-hidden="true" /> Habitación y fechas</h3>
             <div className="field-grid">
             {live && (
               <div className="form-group field-wide">
@@ -610,7 +622,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
             {/* DATOS TRA (MINCIT) Y CONTACTO */}
             <section className="form-block">
-              <h3>Datos de Registro (MinCIT - TRA)</h3>
+              <h3><IdCard size={18} aria-hidden="true" /> Datos de Registro (MinCIT - TRA)</h3>
 
               <div className="form-group">
                 <label htmlFor="checkin-guest">Nombres y apellidos del titular</label>
@@ -683,10 +695,10 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               {/* SECCIÓN ACOMPAÑANTES */}
               <section className="form-block">
                 <div className="block-heading">
-                  <h3>Acompañantes</h3>
+                  <h3><Users size={18} aria-hidden="true" /> Acompañantes</h3>
                   <button
                     type="button"
-                    className="admin-btn staff-secondary"
+                    className="admin-btn"
                     onClick={() => setCompanions([...companions, {name: '', idType: 'CC', idNumber: ''}])}
                   >
                     <Plus size={14} aria-hidden="true"/> Añadir Acompañante
@@ -736,7 +748,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
             {/* SECCIÓN INVENTARIO */}
             <section className="form-block">
-              <h3>Inventario Entregado</h3>
+              <h3><KeyRound size={18} aria-hidden="true" /> Inventario Entregado</h3>
               <div className="delivery-row">
                 <label><input type="checkbox" checked={invTV} onChange={e=>setInvTV(e.target.checked)}/> Control TV</label>
                 <label><input type="checkbox" checked={invAC} onChange={e=>setInvAC(e.target.checked)}/> Control Aire</label>
@@ -815,17 +827,17 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
         </div>}
 
         {view === 'departures' && <div className="admin-panel">
-          <div className="admin-panel-header">
-            <h2>Habitaciones ocupadas ({occupiedRooms.length})</h2>
-            <Link className="admin-btn admin-link-btn" to={MODULES.arrivals.path}>Nueva llegada</Link>
-          </div>
+          <SectionHeading icon={Users} title={`Habitaciones ocupadas (${occupiedRooms.length})`}>
+            <Link className="admin-btn" to={MODULES.arrivals.path}>Nueva llegada</Link>
+          </SectionHeading>
           <div className={occupiedRooms.length ? 'stay-list' : undefined}>
             {occupiedRooms.length === 0 ? (
-              <p className="text-muted">No hay habitaciones ocupadas en este momento.</p>
+              <EmptyState icon={BedDouble} title="No hay habitaciones ocupadas en este momento." />
             ) : (
               occupiedRooms.map(room => (
                 <div key={room.id} className="stay-card">
                   <div className="stay-head">
+                    <span className="stay-room" aria-hidden="true">{room.id}</span>
                     <div>
                       <h3>Hab. {room.id} - {room.guest}</h3>
                       <p>Salida: {room.checkout}</p>
@@ -836,24 +848,44 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         <p className="stay-pending">{pendingExtras(room).length} Consumos Pendientes</p>
                       )}
                     </div>
-                    <div className="stay-money">
-                      {live ? <>
-                        <strong>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</strong>
-                        <Link className="admin-text-link text-sm" to={`/admin/cash?cuenta=${room.account.id}`}>Cuenta {room.account.reference}</Link>
-                      </> : <strong>Hospedaje: {accommodationPaid(room).toLocaleString()}</strong>}
-                      <p>{room.paymentMethod}</p>
-                    </div>
+                  </div>
+                  <div className={`stay-money ${(live ? room.account.balance : pendingTotal(room)) > 0 ? 'is-due' : ''}`}>
+                    {live ? <>
+                      <strong>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</strong>
+                      <Link className="admin-text-link text-sm" to={`/admin/cash?cuenta=${room.account.id}`}>Cuenta {room.account.reference}</Link>
+                    </> : <strong>Hospedaje: {accommodationPaid(room).toLocaleString()}</strong>}
+                    <span>{room.paymentMethod}</span>
                   </div>
                   {live && room.record && <GuestRecord record={room.record} />}
-                  
+
                   <div className="stay-actions">
                     <button
+                      type="button"
+                      className="admin-btn"
+                      onClick={() => {
+                        setNotice('');
+                        setExtraRoomId(room.id);
+                      }}
+                    >
+                      <Plus size={16} aria-hidden="true" /> Consumo
+                    </button>
+                    <button
+                      type="button"
+                      className="admin-btn admin-btn-primary"
+                      onClick={() => openCheckout(room, Date.now())}
+                    >
+                      Check-Out
+                    </button>
+                  </div>
+                  <div className="stay-actions-minor">
+                    <button
+                      type="button"
                       className="admin-btn"
                       onClick={() => printVoucher(room)}
                     >
-                      <Printer size={14} /> Imprimir
+                      <Printer size={16} aria-hidden="true" /> Imprimir
                     </button>
-                    <a 
+                    <a
                       href={room.guestDetails?.phone ? `https://wa.me/${room.guestDetails.phoneCode.replace('+', '')}${room.guestDetails.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
                       target="_blank"
                       rel="noreferrer"
@@ -865,23 +897,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         }
                       }}
                     >
-                      <Smartphone size={14} /> WhatsApp
+                      <Smartphone size={16} aria-hidden="true" /> WhatsApp
                     </a>
-                    <button 
-                      className="admin-btn stay-extra"
-                      onClick={() => {
-                        setNotice('');
-                        setExtraRoomId(room.id);
-                      }}
-                    >
-                      <Plus size={14} /> Consumo
-                    </button>
-                    <button 
-                      className="admin-btn admin-btn-danger"
-                      onClick={() => openCheckout(room)}
-                    >
-                      Check-Out
-                    </button>
                   </div>
                 </div>
               ))
