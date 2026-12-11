@@ -17,7 +17,7 @@
 - **Cambio** · `terranova.bot_guest` busca por indicativo y número de la ficha del titular en el modo vigente. `inbound` agrega `guest` con nombre, visitas anteriores y estadía vigente (habitación, categoría, fechas, red y PIN Wi-Fi). Solo lectura: no expone documentos, procedencia, acompañantes ni pagos. La migración ahora requiere `reception`.
 - **Pruebas** · `npm test` (172/172), `npm run lint` y prueba de contrato de punta a punta con el cliente del bot (6/6).
 - **Pendiente** · Verificar con datos reales en la prueba local. El PIN se entrega a quien escriba desde el número registrado: riesgo aceptado por el dueño.
-- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`.
+- **Rollback local** · `git revert de6025f0f7ab80b5873d657276065fbd1828c6ef` en `codex/bandeja-bot`.
 
 ## 2026-12-11 · Pantallas de la bandeja y de la conexión de WhatsApp
 
