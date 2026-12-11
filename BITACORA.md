@@ -17,7 +17,7 @@
 - **Cambio** · Administración edita contacto, horarios, servicios, medios de pago y políticas que responde el bot de WhatsApp externo. Una fila privada con versión, RPC `terranova_assistant` solo para `service_role`, lectura pública `GET /api/public/assistant` sin autor ni sesión, y ficha y guardado con sesión de Administración, mismo origen y control de versión (409 conserva el borrador). Validación compartida en `src/assistantSchema.js` y comprobación de forma y tamaño en SQL. Sin cambios en otros módulos ni en la lógica de habitaciones.
 - **Pruebas** · `npm test` (144/144, incluidas 7 de la migración en PGlite, 3 del gateway y 1 de permisos), `npm run lint` y `npm run build` con salida temporal. `git diff --cached --check`.
 - **Pendiente** · Verificación visual en navegador con sesión real: la pantalla necesita Pages y Supabase, y el servidor Node local no tiene la ruta. Aplicar la migración y publicar en producción requiere autorización del dueño. El bot debe pasar a leer `GET /api/public/assistant`, con prioridad sobre su `data/hotel.json`.
-- **Rollback local** · `git revert <sha>` en `codex/asistente-whatsapp`. Si la migración llega a aplicarse, conservar la tabla y sus datos; retirar la pantalla no los borra.
+- **Rollback local** · `git revert 70bf8b2b3741ba721f572450b90d58b1321d557b` en `codex/asistente-whatsapp`. Si la migración llega a aplicarse, conservar la tabla y sus datos; retirar la pantalla no los borra.
 
 ## 2026-12-10 · Rediseño integral del panel
 
