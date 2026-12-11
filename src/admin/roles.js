@@ -7,6 +7,7 @@ export const MODULES = {
   rooms: { path: '/admin/rooms', label: 'Habitaciones', group: 'admin' },
   inventory: { path: '/admin/inventory', label: 'Inventario', group: 'admin' },
   website: { path: '/admin/website', label: 'Gestor web', group: 'admin' },
+  assistant: { path: '/admin/assistant', label: 'Asistente WhatsApp', group: 'admin', managed: true },
   staff: { path: '/admin/staff', label: 'Personal', group: 'team', managed: true },
   shifts: { path: '/admin/shifts', label: 'Turnos del equipo', group: 'team', managed: true },
   audit: { path: '/admin/team-activity', label: 'Actividad del equipo', group: 'team', managed: true },

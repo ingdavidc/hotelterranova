@@ -3,7 +3,7 @@ import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag,
   LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList,
-  UserRoundCog, CalendarDays, History, UserRound, Menu, X,
+  UserRoundCog, CalendarDays, History, UserRound, Menu, X, Bot,
 } from 'lucide-react';
 import {
   MODULES, PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, moduleForPath, navigationFor, resolveProfile, saveProfile,
@@ -14,7 +14,7 @@ import './operations.css';
 const GROUP_LABELS = { admin: 'Administración', operation: 'Operación', team: 'Equipo' };
 
 const ICONS = {
-  dashboard: LayoutDashboard, rooms: BedDouble, inventory: ShoppingBag, website: Globe,
+  dashboard: LayoutDashboard, rooms: BedDouble, inventory: ShoppingBag, website: Globe, assistant: Bot,
   arrivals: LogIn, departures: Users, availability: CalendarCheck, cash: Wallet,
   housekeeping: SprayCan, housekeepingRooms: ClipboardList,
   staff: UserRoundCog, shifts: CalendarDays, audit: History, myShifts: CalendarDays, account: UserRound,

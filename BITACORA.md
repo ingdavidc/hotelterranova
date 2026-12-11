@@ -10,6 +10,17 @@
 - **Producción** · aplicar la migración 20261211060000 (aditiva, sin datos) antes o junto con el despliegue; el sitio funciona con o sin ella. Crear el widget de Turnstile y cargar las dos variables cuando el dueño lo apruebe.
 - **Reversión** · git revert del commit en la rama. La migración no guarda datos y puede quedarse; para quitarla: `drop function public.terranova_site(text, text, jsonb); drop function terranova.without_counts(jsonb); alter function terranova.site_rates(text, text, jsonb) set schema public; alter function public.site_rates(text, text, jsonb) rename to terranova_site;` y repetir el revoke/grant a service_role. Turnstile se desactiva quitando una de sus variables.
 
+## 2026-12-11 · Pantalla del Asistente de WhatsApp
+
+- **Tarea y rama** · `asistente-whatsapp` en `codex/asistente-whatsapp`, sobre `2d857bc` (rediseño del panel, sin publicar).
+- **Archivos** · `supabase/migrations/20261211010000_assistant.sql`, `supabase/assistant-migration.test.js`, `src/assistantSchema.js`, `src/admin/AssistantSettings.jsx`, `functions/_shared/team-gateway.js`, `functions/_shared/assistant-gateway.test.js`, `src/admin/roles.js`, `src/admin/roles.test.js`, `src/admin/AdminRoutes.jsx`, `src/admin/AdminLayout.jsx`, `README.md` y `AGENTS.md`.
+- **Cambio** · Administración edita contacto, horarios, servicios, medios de pago y políticas que responde el bot de WhatsApp externo. Una fila privada con versión, RPC `terranova_assistant` solo para `service_role`, lectura pública `GET /api/public/assistant` sin autor ni sesión, y ficha y guardado con sesión de Administración, mismo origen y control de versión (409 conserva el borrador). Validación compartida en `src/assistantSchema.js` y comprobación de forma y tamaño en SQL. Sin cambios en otros módulos ni en la lógica de habitaciones.
+- **Pruebas** · `npm test` (144/144, incluidas 7 de la migración en PGlite, 3 del gateway y 1 de permisos), `npm run lint` y `npm run build` con salida temporal. `git diff --cached --check`.
+- **Pendiente** · Verificación visual en navegador con sesión real: la pantalla necesita Pages y Supabase, y el servidor Node local no tiene la ruta. Aplicar la migración y publicar en producción requiere autorización del dueño. El bot debe pasar a leer `GET /api/public/assistant`, con prioridad sobre su `data/hotel.json`.
+- **Rollback local** · `git revert <sha>` en `codex/asistente-whatsapp`. Si la migración llega a aplicarse, conservar la tabla y sus datos; retirar la pantalla no los borra.
+
+## 2026-12-10 · Rediseño integral del panel
+
 ## 2026-12-10 · Recargos por servicios de habitación
 
 - **Tarea y rama** · recargos-servicios en codex/recargos-servicios, sobre 3d83fe1.

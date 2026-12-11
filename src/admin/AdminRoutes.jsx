@@ -8,6 +8,7 @@ import InventoryManager from './InventoryManager';
 import Reception from './Reception';
 import RoomsManager from './RoomsManager';
 import SiteManager from './SiteManager';
+import AssistantSettings from './AssistantSettings';
 import PanelSession from './PanelSession';
 import StaffAudit from './StaffAudit';
 import StaffDirectory from './StaffDirectory';
@@ -19,6 +20,7 @@ const screens = {
   rooms: <Managed view="rooms" demo={<RoomsManager />} />,
   inventory: <Managed view="inventory" demo={<InventoryManager />} />,
   website: <SiteManager />,
+  assistant: <AssistantSettings />,
   arrivals: <Managed view="arrivals" demo={<Reception key="arrivals" view="arrivals" />} />,
   departures: <Managed view="departures" demo={<Reception key="departures" view="departures" />} />,
   availability: <Managed view="availability" demo={<Availability />} />,

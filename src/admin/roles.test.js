@@ -107,3 +107,9 @@ test('lista de estado de habitaciones es íntegra y ordenada', () => {
   assert.deepEqual(list.map((r) => r.id), [2, 10]);
   assert.equal('guest' in list[1], false);
 });
+
+test('Asistente WhatsApp: solo Administración con sesión real', () => {
+  assert.equal(canAccess('admin', '/admin/assistant', { managed: true }), true);
+  assert.equal(canAccess('admin', '/admin/assistant'), false);
+  for (const profile of ['reception', 'housekeeping']) assert.equal(canAccess(profile, '/admin/assistant', { managed: true }), false);
+});

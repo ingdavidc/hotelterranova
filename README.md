@@ -224,6 +224,15 @@ Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Re
 
 **Reversión.** Antes de activar adicionales, revierte el commit de la mejora para restaurar la interfaz anterior y conserva la migración. Si existen solicitudes pendientes o reservas sin ingresar con adicionales, conserva el flujo nuevo de Recepción hasta que se procesen. La versión anterior del formulario desconoce esos importes al cobrar. Conserva todos los cargos, cotizaciones y registros.
 
+### Asistente de WhatsApp (datos que responde)
+
+**Administración → Asistente WhatsApp** (requiere sesión real) edita lo que el bot de WhatsApp dice a los huéspedes: teléfono de recepción, dirección, ciudad, cómo llegar, horas de entrada y salida, servicios, medios de pago y las políticas de reserva, cancelación, niños, mascotas y fumar. Un campo vacío no se inventa: el bot remite a recepción. Las habitaciones y tarifas no se editan aquí; el bot las lee de la consulta pública de disponibilidad.
+
+- Aplica `supabase/migrations/20261211010000_assistant.sql` después de la migración de equipo. Crea una sola fila privada y el RPC `public.terranova_assistant` (solo `service_role`).
+- `GET /api/public/assistant` es pública y solo devuelve `{ version, settings }`, sin autor ni fechas internas. La usa el bot, que vive fuera de este repositorio.
+- `GET /api/assistant` y `POST /api/assistant` exigen Administración con contraseña personalizada y mismo origen. El guardado envía la versión cargada; si otra sesión guardó antes, responde 409 y conserva el borrador en pantalla.
+- `src/assistantSchema.js` valida en el navegador y en Pages: campos permitidos, longitudes, listas sin repetidos. El RPC vuelve a comprobar la forma y el tamaño (16 KiB).
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.

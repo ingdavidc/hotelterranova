@@ -2,6 +2,7 @@ import {
   HttpError, badRequest, checkPassword, checkRole, cleanText, normalizeUsername,
 } from '../../server/validation.js';
 import { validateSiteContent } from '../../src/siteContentSchema.js';
+import { validateAssistant } from '../../src/assistantSchema.js';
 
 const SITE_BODY_LIMIT = 64 * 1024;
 const COOKIE_NAME = '__Host-terranova_session';
@@ -245,6 +246,10 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
       return provider.call(op, hash, args, 'terranova_site');
     };
+    const staffAssistant = (op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, 'terranova_assistant');
+    };
     const stayQuery = () => ({
       checkIn: url.searchParams.get('checkIn'),
       checkOut: url.searchParams.get('checkOut'),
@@ -277,6 +282,16 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         let content;
         try { content = validateSiteContent(body.content); } catch (error) { throw badRequest(error.message); }
         return respond(200, await staffSite('content_save', { mode: body.mode, version: body.version, content }));
+      }
+      // Asistente de WhatsApp: el bot lee lo público; solo Administración consulta y guarda la ficha.
+      case 'GET /api/public/assistant':
+        return respond(200, await provider.call('public', null, {}, 'terranova_assistant'));
+      case 'GET /api/assistant':
+        return respond(200, await staffAssistant('get', {}));
+      case 'POST /api/assistant': {
+        let settings;
+        try { settings = validateAssistant(body.settings); } catch (error) { throw badRequest(error.message); }
+        return respond(200, await staffAssistant('save', { version: body.version, settings }));
       }
       case 'GET /api/stay-requests':
         return respond(200, await staffSite('requests', {}));
