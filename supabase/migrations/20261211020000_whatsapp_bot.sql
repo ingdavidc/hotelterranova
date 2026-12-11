@@ -1,7 +1,8 @@
 -- Hotel Terranova: enlace del bot de WhatsApp (Baileys, servicio externo) con la bandeja.
--- Requiere team, cash_folios y conversations. No siembra datos.
--- public.terranova_bot: solo el gateway, después de comprobar TERRANOVA_BOT_TOKEN. Nunca toca habitaciones,
---   tarifas, reservas ni caja: solo conversaciones y el estado de la conexión.
+-- Requiere todas las migraciones anteriores, en especial conversations y reception (fichas de ingreso). No siembra datos.
+-- public.terranova_bot: solo el gateway, después de comprobar TERRANOVA_BOT_TOKEN. Nunca modifica habitaciones,
+--   tarifas, reservas, fichas ni caja: escribe solo conversaciones y el estado de la conexión. Para personalizar la
+--   atención lee de la ficha del huésped con el mismo teléfono: nombre, visitas, estadía vigente y PIN Wi-Fi.
 -- public.terranova_whatsapp: personal con sesión (estado, QR y órdenes de reinicio o cambio de número).
 
 -- ---------- Conversaciones del canal ----------
@@ -49,6 +50,32 @@ create table terranova.bot_link (
 );
 alter table terranova.bot_link enable row level security;
 revoke all on table terranova.bot_link from public, anon, authenticated, service_role;
+
+-- ---------- Huésped conocido ----------
+-- Busca por el teléfono completo (indicativo + número) del titular en las fichas del modo vigente.
+-- Devuelve solo lo que el bot usa: nunca documentos, procedencia, acompañantes ni pagos.
+create function terranova.bot_guest(p_phone text) returns jsonb
+language sql stable set search_path = '' as $$
+  with matches as (
+    select r.holder ->> 'name' as name, s.checked_in_at, s.checked_out_at, res.check_in, res.check_out,
+      res.room_code, res.category, r.wifi_pin
+    from terranova.stay_records r
+    join terranova.stays s on s.id = r.stay_id and s.mode = r.mode
+    join terranova.reservations res on res.id = s.reservation_id
+    where p_phone ~ '^[0-9]{8,15}$'
+      and r.mode = (select mode from terranova.cash_config)
+      and regexp_replace(coalesce(r.holder ->> 'phoneCode', '') || coalesce(r.holder ->> 'phone', ''), '[^0-9]', '', 'g') = p_phone
+  ), current_stay as (
+    select * from matches where checked_out_at is null order by checked_in_at desc limit 1
+  )
+  select case when not exists (select 1 from matches) then null else jsonb_build_object(
+    'name', (select name from matches order by checked_in_at desc limit 1),
+    'previousStays', (select count(*) from matches where checked_out_at is not null),
+    'stay', (select jsonb_build_object('room', room_code, 'category', category,
+        'checkIn', to_char(check_in, 'YYYY-MM-DD'), 'checkOut', to_char(check_out, 'YYYY-MM-DD'),
+        'wifiNetwork', 'Terranova_Guest', 'wifiPin', wifi_pin) from current_stay)
+  ) end;
+$$;
 
 -- ---------- RPC del bot ----------
 -- p_token existe para el contrato común del gateway; el bot se autentica antes, en Pages, y aquí llega nulo.
@@ -160,7 +187,8 @@ begin
       update terranova.conversations set updated_at = now() where id = v_id;
     end if;
     return jsonb_build_object('id', v_id, 'status', v_conversation.status,
-      'revision', v_conversation.revision, 'duplicate', v_duplicate);
+      'revision', v_conversation.revision, 'duplicate', v_duplicate,
+      'guest', terranova.bot_guest(coalesce(v_conversation.contact_phone, v_phone)));
   end if;
 
   v_id := terranova.jint(v_data, 'id', 'La conversación');
@@ -255,3 +283,4 @@ end $$;
 revoke all on function public.terranova_bot(text, text, jsonb), public.terranova_whatsapp(text, text, jsonb)
   from public, anon, authenticated;
 grant execute on function public.terranova_bot(text, text, jsonb), public.terranova_whatsapp(text, text, jsonb) to service_role;
+revoke all on function terranova.bot_guest(text) from public, anon, authenticated, service_role;

@@ -10,6 +10,15 @@
 - **Producción** · aplicar la migración 20261211060000 (aditiva, sin datos) antes o junto con el despliegue; el sitio funciona con o sin ella. Crear el widget de Turnstile y cargar las dos variables cuando el dueño lo apruebe.
 - **Reversión** · git revert del commit en la rama. La migración no guarda datos y puede quedarse; para quitarla: `drop function public.terranova_site(text, text, jsonb); drop function terranova.without_counts(jsonb); alter function terranova.site_rates(text, text, jsonb) set schema public; alter function public.site_rates(text, text, jsonb) rename to terranova_site;` y repetir el revoke/grant a service_role. Turnstile se desactiva quitando una de sus variables.
 
+## 2026-12-11 · Huésped conocido para el bot de WhatsApp
+
+- **Tarea y rama** · `bot-personal` en `codex/bandeja-bot`, sobre `8e11ef9`.
+- **Archivos** · `supabase/migrations/20261211020000_whatsapp_bot.sql` (aún no aplicada en ningún entorno), `supabase/bot-guest-migration.test.js`, `supabase/whatsapp-bot-migration.test.js` y `README.md`.
+- **Cambio** · `terranova.bot_guest` busca por indicativo y número de la ficha del titular en el modo vigente. `inbound` agrega `guest` con nombre, visitas anteriores y estadía vigente (habitación, categoría, fechas, red y PIN Wi-Fi). Solo lectura: no expone documentos, procedencia, acompañantes ni pagos. La migración ahora requiere `reception`.
+- **Pruebas** · `npm test` (172/172), `npm run lint` y prueba de contrato de punta a punta con el cliente del bot (6/6).
+- **Pendiente** · Verificar con datos reales en la prueba local. El PIN se entrega a quien escriba desde el número registrado: riesgo aceptado por el dueño.
+- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`.
+
 ## 2026-12-11 · Pantallas de la bandeja y de la conexión de WhatsApp
 
 - **Tarea y rama** · `bandeja-pantallas` en `codex/bandeja-bot`, sobre `5e23aa9`. Entrega 2b de 3.

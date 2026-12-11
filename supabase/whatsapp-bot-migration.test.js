@@ -19,7 +19,8 @@ test('enlace del bot: bandeja, toma de conversación, cola del personal, QR y ó
     'create role anon', 'create role authenticated', 'create role service_role',
     'create schema auth', 'create table auth.users(id uuid primary key, email text)',
   ].join(';'));
-  for (const file of ['20261209123000_team.sql', '20261209235500_cash_folios.sql',
+  for (const file of ['20261209123000_team.sql', '20261209235500_cash_folios.sql', '20261210003000_cash_refunds.sql',
+    '20261210010000_reservations.sql', '20261210020000_operations.sql', '20261210030000_reception.sql',
     '20261210011000_conversations.sql', '20261211020000_whatsapp_bot.sql']) {
     await db.exec(await readFile(new URL('./migrations/' + file, import.meta.url), 'utf8'));
   }
@@ -55,7 +56,7 @@ test('enlace del bot: bandeja, toma de conversación, cola del personal, QR y ó
   let conversation;
   await t.test('un mensaje crea la conversación una vez y el reintento no se duplica', async () => {
     conversation = await inbound('Hola, ¿tienen habitación?', 'wa-1');
-    assert.deepEqual({ ...conversation, id: 0 }, { id: 0, status: 'bot', revision: 1, duplicate: false });
+    assert.deepEqual({ ...conversation, id: 0 }, { id: 0, status: 'bot', revision: 1, duplicate: false, guest: null });
     assert.equal((await inbound('Hola, ¿tienen habitación?', 'wa-1')).duplicate, true);
     await inbound('Somos dos personas', 'wa-2');
     const detail = await inbox(desk, 'detail', { id: conversation.id });
