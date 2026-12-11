@@ -54,7 +54,14 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
   }
 
   return async function getReply(ctx) {
-    const facts = await getFacts();
+    let facts;
+    try {
+      facts = await getFacts();
+    } catch (err) {
+      // Sin datos del hotel el bot igual responde: remite a recepción y nunca inventa.
+      console.warn('[Bot] Datos del hotel no disponibles:', err.code || err.name);
+      facts = { name: 'Hotel Terranova' };
+    }
     const fixed = fixedReplies(facts);
     const text = String(ctx.text || '');
     if (!text.trim()) return fixed.empty;

@@ -124,16 +124,20 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
           publish();
         }
         if (connection === 'close') {
-          if (stableTimer) clearTimeout(stableTimer);
+          if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
           const code = lastDisconnect?.error?.output?.statusCode;
           state.qrDataUrl = null;
           state.user = null;
           console.log(`[WhatsApp] Conexión cerrada (código ${code}).`);
           // Nunca se borra la sesión automáticamente: solo "Cerrar sesión" en el panel.
           if (code === DisconnectReason.loggedOut) halt('WhatsApp reportó la sesión como cerrada (401)');
-          else scheduleReconnect(code === 515 ? 1000 : undefined);
+          // Otra instancia abrió la misma sesión (p. ej. dos servidores durante un despliegue). Reconectar haría que
+          // se expulsen una a otra sin fin: se detiene esta y se reinicia desde el panel si hace falta.
+          else if (code === DisconnectReason.connectionReplaced) halt('otra conexión abrió esta misma sesión (440)');
+          else scheduleReconnect(code === DisconnectReason.restartRequired ? 1000 : undefined);
         } else if (connection === 'open') {
-          stableTimer = setTimeout(() => retry.reset(), STABLE_CONNECTION_MS);
+          if (stableTimer) clearTimeout(stableTimer);
+          stableTimer = setTimeout(() => { stableTimer = null; retry.reset(); }, STABLE_CONNECTION_MS);
           state.status = 'connected';
           state.qrDataUrl = null;
           state.user = current.user;
@@ -203,7 +207,9 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
   }
 
   async function shutdown() {
+    halted = true;
     if (reconnectTimer) clearTimeout(reconnectTimer);
+    if (stableTimer) clearTimeout(stableTimer);
     await backup.flush();
     closeSocket();
   }

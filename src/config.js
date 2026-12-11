@@ -21,6 +21,8 @@ const config = {
   factsFile: env('HOTEL_FACTS_FILE', path.join(ROOT, 'data', 'hotel.json')),
   // Sitio del hotel: el bot lee de ahí las habitaciones y tarifas (solo lectura). Vacío = no se leen.
   hotelSiteUrl: env('HOTEL_SITE_URL', 'https://hotelterranova.pages.dev'),
+  // Proxys delante del servidor (Render pone uno). Sin esto el límite de peticiones ve a todos con la IP del proxy.
+  trustProxy: Number(env('TRUST_PROXY', process.env.RENDER ? '1' : '0')),
 };
 
 function validateConfig() {
@@ -28,6 +30,7 @@ function validateConfig() {
   if (config.adminToken.length < 24) problems.push('ADMIN_TOKEN debe tener al menos 24 caracteres');
   if (!Number.isInteger(config.port) || config.port <= 0) problems.push('PORT inválido');
   if (!/^\d{1,4}$/.test(config.countryCode)) problems.push('DEFAULT_COUNTRY_CODE inválido');
+  if (!Number.isInteger(config.trustProxy) || config.trustProxy < 0 || config.trustProxy > 5) problems.push('TRUST_PROXY debe ser un número de 0 a 5');
   if (config.hotelSiteUrl && !/^https:\/\/[^\s/]+\/?$/.test(config.hotelSiteUrl)) problems.push('HOTEL_SITE_URL debe ser una dirección https sin ruta (ej. https://hotelterranova.pages.dev)');
   if (config.staffPhone && !/^\d{8,15}$/.test(config.staffPhone)) problems.push('STAFF_WHATSAPP debe tener solo dígitos, con indicativo (ej. 573001234567)');
   if (config.firebaseServiceAccount) {

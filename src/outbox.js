@@ -9,15 +9,17 @@ const { STATUS } = require('./bot/cases');
 const COLLECTION = 'outbox';
 
 function createOutbox({ store, send, canSend, isPaused = () => false, pollMs = 120_000, maxAttempts = 6, now = Date.now }) {
-  const dispatching = new Set();
   const accepted = new Map();
   let interval = null;
+  let running = null;
+  let again = false;
 
-  async function enqueue({ target, message, caseId = '', status = '', ttlMs = 24 * 3600_000, id = randomUUID() }) {
+  /** pauseKey: clave antispam del destinatario (la misma con la que llegan sus mensajes), si se conoce. */
+  async function enqueue({ target, message, caseId = '', status = '', pauseKey = '', ttlMs = 24 * 3600_000, id = randomUUID() }) {
     if (!target || !String(message || '').trim()) throw Object.assign(new Error('Destino y mensaje son obligatorios'), { status: 400 });
     if (status && !STATUS.has(status)) throw Object.assign(new Error('Estado inválido'), { status: 400 });
     await store.create(COLLECTION, id, {
-      target: String(target), message: String(message).trim().slice(0, 4000), case_id: caseId, status,
+      target: String(target), message: String(message).trim().slice(0, 4000), case_id: caseId, status, pause_key: String(pauseKey || ''),
       sent: false, attempts: 0, created_at: new Date(now()).toISOString(), expires_at: new Date(now() + ttlMs).toISOString(),
     });
     kick();
@@ -34,19 +36,17 @@ function createOutbox({ store, send, canSend, isPaused = () => false, pollMs = 1
     await store.set('cases', doc.case_id, patch);
   }
 
-  async function processOnce() {
+  async function runOnce() {
     if (!canSend()) return;
     for (const [id, at] of accepted) if (now() - at >= 30 * 60_000) accepted.delete(id);
     const rows = await store.where(COLLECTION, 'sent', '==', false, 15);
     for (const doc of rows) {
-      if (dispatching.has(doc.id)) continue;
       if (Date.parse(doc.expires_at || '') < now()) {
         await store.set(COLLECTION, doc.id, { sent: true, failed: true, failed_reason: 'vencido' }).catch(() => {});
         continue;
       }
       if ((Date.parse(doc.next_attempt_at || '') || 0) > now()) continue;
-      if (isPaused(doc.target)) continue;
-      dispatching.add(doc.id);
+      if (isPaused(doc.target, doc.pause_key)) continue;
       try {
         if (!accepted.has(doc.id)) {
           const messageId = '3EB0' + createHash('sha256').update(doc.id).digest('hex').slice(0, 18).toUpperCase();
@@ -63,10 +63,24 @@ function createOutbox({ store, send, canSend, isPaused = () => false, pollMs = 1
           ? { attempts: used, sent: true, failed: true, failed_reason: 'intentos agotados' }
           : { attempts: used, next_attempt_at: new Date(now() + Math.min(60_000 * 2 ** used, 30 * 60_000)).toISOString() };
         await store.set(COLLECTION, doc.id, patch).catch(() => {});
-      } finally {
-        dispatching.delete(doc.id);
       }
     }
+  }
+
+  /**
+   * Una sola revisión a la vez. Si llega otra petición mientras corre (un enqueue y el intervalo), se repite
+   * al terminar: así dos revisiones nunca leen el mismo pendiente y lo envían dos veces.
+   */
+  function processOnce() {
+    if (running) { again = true; return running; }
+    running = (async () => {
+      try {
+        do { again = false; await runOnce(); } while (again);
+      } finally {
+        running = null;
+      }
+    })();
+    return running;
   }
 
   function kick() { processOnce().catch((err) => console.warn('[Cola] Revisión fallida:', err.code || err.name)); }

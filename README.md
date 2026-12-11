@@ -29,7 +29,7 @@ Copie `.env.example` como `.env`, ponga una `ADMIN_TOKEN` y ejecute `npm start`.
 
 ## Operación
 - **Panel `/admin`**: estado de WhatsApp y QR, solicitudes y respuesta al huésped por WhatsApp con cambio de estado.
-- **Reiniciar conexión**: si el estado no está en `connected`.
+- **Reiniciar conexión**: si el estado no está en `connected`. Si otro servidor abre la misma sesión (código 440, por ejemplo dos instancias durante un despliegue), el bot se detiene en vez de expulsarse con la otra sin fin: deje una sola instancia y pulse Reiniciar.
 - **Cerrar sesión** (borra la vinculación): `POST /api/whatsapp/logout` con `{"confirm":"CERRAR SESION"}`. Un cierre desde el teléfono detiene el bot pero no borra nada.
 - **Avisos a recepción**: con `STAFF_WHATSAPP`, cada nueva reserva o queja llega a ese número.
 

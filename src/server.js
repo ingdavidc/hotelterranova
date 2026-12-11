@@ -27,10 +27,14 @@ const notifyStaff = config.staffPhone ? (text) => outbox.enqueue({ target: confi
 const getReply = createPipeline({ store, interpret, getFacts, notifyStaff });
 
 const bot = createWhatsAppBot({ config, store, abuse, getReply, onConnected: () => outbox.start() });
-outbox = createOutbox({ store, send: bot.send, canSend: bot.isConnected, isPaused: (target) => abuse.isPaused(bot.keyForTarget(target)) });
+outbox = createOutbox({
+  store, send: bot.send, canSend: bot.isConnected,
+  isPaused: (target, pauseKey) => abuse.isPaused(pauseKey || bot.keyForTarget(target)),
+});
 
 const app = express();
 app.disable('x-powered-by');
+if (config.trustProxy) app.set('trust proxy', config.trustProxy);
 app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'] } } }));
 app.get('/health', (req, res) => res.json({ ok: true, whatsapp: bot.status().status }));
 app.use('/admin', express.static(path.join(__dirname, '..', 'public')));

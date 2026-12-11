@@ -1,0 +1,19 @@
+# Bitácora de auditoría · HOTEL-TERRANOVA-BOT
+
+Formato: [Hora Bogotá] - Archivo - Qué se corrigió - Qué queda pendiente.
+Rama `claude/auditoria-bot`, base `0511191`. Nota de coordinación local: `refs/notes/coord/auditoria-bot`.
+Fuera de alcance por regla: `data/wa_auth/` (sesión de Baileys), `.env`, despliegue en Render y conexión con WhatsApp real.
+
+Línea base: `npm test` 17/17.
+
+- [2026-12-11 02:15] - src/whatsapp/session-backup.js - El respaldo descartaba sin aviso los archivos de sesión de Baileys cuyo nombre lleva "@", "+" o "=" (claves de sincronización en base64, claves de grupo), por lo que una restauración en Render quedaba incompleta. Ahora los acepta y sigue rechazando "/", "\\" y "..". Lectura, compresión y escritura pasan a ser asíncronas (antes bloqueaban la atención de mensajes con cientos de archivos). Orden estable de archivos para no volver a subir la misma sesión. - Pendiente: probar una restauración real con una sesión vinculada (requiere QR y aprobación del dueño).
+- [2026-12-11 02:15] - src/outbox.js - Condición de carrera: la revisión que lanza cada enqueue y la del intervalo podían leer el mismo pendiente y enviarlo dos veces. Ahora hay una sola revisión a la vez y se repite si llegó otra petición. La pausa antispam usa la clave real del remitente (pause_key), que antes no coincidía cuando el contacto llega como LID. - Pendiente: ninguno.
+- [2026-12-11 02:15] - src/bot/facts.js - Con la caché vencida cada mensaje esperaba hasta 6 consultas seguidas al sitio, y varios mensajes a la vez lanzaban consultas en paralelo. Ahora responde con el último dato bueno y actualiza en segundo plano con una sola consulta en curso. Un hotel.json con error de sintaxis ya no deja al bot sin respuestas (usa el último válido) y una lectura vacía del sitio no borra las tarifas buenas. - Pendiente: ninguno.
+- [2026-12-11 02:15] - src/bot/pipeline.js - Si los datos del hotel fallan, el bot responde remitiendo a recepción en vez de quedarse callado. - Pendiente: ninguno.
+- [2026-12-11 02:15] - src/routes/admin.js - Seguridad: el cuerpo JSON se leía antes de comprobar la clave; un JSON mal formado sin autorizar llegaba al manejador por defecto de Express, que fuera de producción devuelve la traza con rutas del servidor. Ahora la clave va primero y los errores del lector responden JSON corto. limit negativo o no numérico usaba valores inválidos (500 en Firestore); ahora usa 50. - Pendiente: ninguno.
+- [2026-12-11 02:15] - src/whatsapp/bot.js - El código 440 (otra conexión abrió la misma sesión) reconectaba sin fin y dos instancias se expulsaban mutuamente (riesgo de restricción del número). Ahora se detiene y espera Reiniciar. Temporizador de conexión estable limpiado en cierre, reapertura y apagado; el apagado ya no reprograma reconexiones. - Pendiente: ninguno.
+- [2026-12-11 02:15] - src/config.js, src/server.js, .env.example - TRUST_PROXY (automático en Render): sin él el límite de peticiones del panel contaba a todos los usuarios con la IP del proxy. - Pendiente: confirmar el valor en Render al desplegar.
+- [2026-12-11 02:15] - public/admin.js - Respuestas sin JSON (429 del límite, proxy) mostraban un error de sintaxis; ahora muestran un mensaje claro. - Pendiente: ninguno.
+- [2026-12-11 02:15] - tests/audit.test.js, README.md - 7 pruebas nuevas para lo anterior. Documentado el comportamiento ante el código 440. Pruebas: `npm test` 24/24. Humo: servidor con WHATSAPP_ENABLED=false, base temporal y sin sitio: /health 200, /admin 200, POST sin clave con JSON roto → 401 JSON, CSP activa.
+
+Revisado sin cambios: src/bot/abuse.js, src/bot/cases.js, src/bot/text.js, src/bot/replies.js, src/bot/ai.js, src/bot/live-rooms.js, src/store/index.js, src/whatsapp/connection.js, firestore.rules (niega todo acceso de clientes). Contrato con la web verificado contra `3d83fe1`: GET /api/public/availability devuelve example, categories[].category/nightlyRateFrom y options[].amenities, que es lo que lee el bot.

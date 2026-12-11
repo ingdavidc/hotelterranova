@@ -3,8 +3,9 @@ let token = sessionStorage.getItem('tnv_token') || '';
 async function api(path, options = {}) {
   const r = await fetch('/api' + path, { ...options, headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token } });
   if (r.status === 401) { sessionStorage.removeItem('tnv_token'); $('login').hidden = false; throw new Error('Clave incorrecta'); }
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || 'Error');
+  // El límite de peticiones o un proxy pueden responder sin JSON.
+  const data = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(data.error || (r.status === 429 ? 'Demasiadas peticiones: espere un minuto.' : `Error ${r.status}`));
   return data;
 }
 const labels = { pending: 'Pendiente', in_progress: 'En gestión', resolved: 'Atendida' };
