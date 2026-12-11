@@ -108,7 +108,9 @@ test('los datos "[COMPLETAR]" nunca llegan al bot', async () => {
   const real = await createFactsReader({ store: null, file: path.join(__dirname, '..', 'data', 'hotel.json') })();
   assert.ok(!JSON.stringify(real).includes('COMPLETAR'));
   const { getReply } = createPipelineWith(real);
-  assert.match(await getReply(ctx('dónde quedan')), /recepción/);
+  // Las políticas aún no existen: el bot remite a recepción en vez de inventarlas.
+  assert.match(await getReply(ctx('¿aceptan mascotas?')), /recepción/);
+  assert.match(await getReply(ctx('dónde quedan')), /Calle 19 # 10 Esquina, Saravena, Arauca/);
 });
 function createPipelineWith(facts) { return { getReply: createPipeline({ store: createMemoryStore(), interpret: async () => null, getFacts: async () => facts }) }; }
 

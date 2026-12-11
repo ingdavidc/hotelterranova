@@ -1,19 +1,14 @@
 {
   "name": "Hotel Terranova",
   "officialUrl": "",
-  "receptionPhone": "[COMPLETAR] teléfono o WhatsApp de recepción",
-  "address": "[COMPLETAR] dirección",
-  "city": "[COMPLETAR] ciudad",
+  "receptionPhone": "312 403 6909",
+  "address": "Calle 19 # 10 Esquina",
+  "city": "Saravena, Arauca",
   "howToArrive": "[COMPLETAR] indicaciones para llegar",
-  "checkIn": "[COMPLETAR] hora de check-in, ej. 3:00 p. m.",
-  "checkOut": "[COMPLETAR] hora de check-out, ej. 12:00 m.",
-  "rooms": [
-    { "name": "[COMPLETAR] Habitación sencilla", "capacity": 1, "pricePerNightCOP": "[COMPLETAR]", "includes": "[COMPLETAR]" },
-    { "name": "[COMPLETAR] Habitación doble", "capacity": 2, "pricePerNightCOP": "[COMPLETAR]", "includes": "[COMPLETAR]" },
-    { "name": "[COMPLETAR] Habitación familiar", "capacity": 4, "pricePerNightCOP": "[COMPLETAR]", "includes": "[COMPLETAR]" }
-  ],
-  "services": ["[COMPLETAR] WiFi", "[COMPLETAR] desayuno", "[COMPLETAR] parqueadero"],
-  "paymentMethods": ["[COMPLETAR] efectivo", "[COMPLETAR] tarjeta", "[COMPLETAR] transferencia"],
+  "checkIn": "2:00 p. m.",
+  "checkOut": "11:00 a. m.",
+  "services": ["Aire acondicionado", "Wi-Fi gratis", "Parqueadero privado con vigilancia 24/7", "Desayuno incluido"],
+  "paymentMethods": ["Efectivo", "Tarjeta", "Nequi", "Daviplata", "Bancolombia", "PSE"],
   "policies": {
     "reservation": "[COMPLETAR] cómo se confirma una reserva (anticipo, plazo)",
     "cancellation": "[COMPLETAR] política de cancelación",

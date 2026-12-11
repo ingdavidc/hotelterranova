@@ -28,9 +28,14 @@ function stripPending(value) {
   return value;
 }
 
-function createFactsReader({ store, file, now = Date.now }) {
+/**
+ * liveRooms (opcional): función que trae las habitaciones y tarifas del sistema del hotel. Si responde,
+ * reemplaza las del archivo; si falla, se conserva la última lectura buena (nunca se inventan tarifas).
+ */
+function createFactsReader({ store, file, liveRooms = null, now = Date.now }) {
   let cache = null;
   let cachedAt = 0;
+  let lastLive = null;
   return async function getFacts() {
     if (cache && now() - cachedAt < CACHE_MS) return cache;
     const base = file && fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, 'utf8')) : {};
@@ -38,7 +43,14 @@ function createFactsReader({ store, file, now = Date.now }) {
     try { remote = store ? await store.get('hotel', 'facts') : null; } catch (err) {
       console.warn('[Datos] No se pudieron leer los datos remotos del hotel:', err.code || err.name);
     }
-    cache = stripPending({ ...base, ...(remote || {}) }) || {};
+    if (liveRooms) {
+      try { lastLive = await liveRooms(); } catch (err) {
+        console.warn('[Datos] No se pudieron leer las tarifas del sistema del hotel:', err.code || err.name);
+      }
+    }
+    const merged = { ...base, ...(remote || {}) };
+    if (lastLive) merged.rooms = lastLive;
+    cache = stripPending(merged) || {};
     if (!cache.name) cache.name = 'Hotel Terranova';
     cachedAt = now();
     return cache;

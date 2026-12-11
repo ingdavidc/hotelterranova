@@ -6,6 +6,7 @@ const helmet = require('helmet');
 const { config, validateConfig } = require('./config');
 const { createStore } = require('./store');
 const { createFactsReader } = require('./bot/facts');
+const { createLiveRooms } = require('./bot/live-rooms');
 const { createInterpreter } = require('./bot/ai');
 const { createAbuseGuard } = require('./bot/abuse');
 const { createPipeline } = require('./bot/pipeline');
@@ -17,7 +18,8 @@ validateConfig();
 
 const store = createStore(config);
 const abuse = createAbuseGuard({ store });
-const getFacts = createFactsReader({ store, file: config.factsFile });
+const liveRooms = createLiveRooms({ baseUrl: config.hotelSiteUrl, timeZone: config.timeZone });
+const getFacts = createFactsReader({ store, file: config.factsFile, liveRooms });
 const interpret = createInterpreter({ apiKey: config.gemini.apiKey, model: config.gemini.model });
 
 let outbox = null;

@@ -20,7 +20,7 @@ function fixedReplies(facts) {
   const p = facts.policies || {};
   const rooms = (facts.rooms || []).map((r) => {
     const price = money(r.pricePerNightCOP);
-    return `${r.name}${r.capacity ? ` (hasta ${r.capacity} personas)` : ''}${price ? `: ${price} por noche` : ''}`;
+    return `${r.name}${r.capacity ? ` (hasta ${r.capacity} personas)` : ''}${price ? `: ${r.priceFrom ? 'desde ' : ''}${price} por noche` : ''}`;
   });
   const place = [facts.address, facts.city].filter(Boolean).join(', ');
   const policyText = [p.reservation, p.cancellation, p.children, p.pets, p.smoking].filter(Boolean).join(' ');
