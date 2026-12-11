@@ -1,0 +1,38 @@
+# Hotel Terranova · Asistente de WhatsApp con IA
+
+Atiende por WhatsApp preguntas sobre habitaciones, tarifas, horarios, servicios, ubicación, pagos y políticas. Registra **solicitudes de reserva** y **quejas** con un número `TNV-…` para que recepción las atienda desde el panel. **Nunca confirma una reserva**: solo recepción lo hace.
+
+Basado en el bot de ROYOTA. Usa solo servicios gratuitos: Baileys (WhatsApp Web), Gemini (nivel gratuito de Google AI Studio), Firestore (plan Spark) y Render Free.
+
+> Baileys no es oficial: WhatsApp puede restringir el número. No lo use para envíos masivos.
+
+## 1. Completar los datos del hotel
+Edite `data/hotel.json` y reemplace cada `[COMPLETAR]`. Lo que siga diciendo `[COMPLETAR]` no se muestra: el bot responde "recepción lo confirma". Los precios van como número, sin puntos (ej. `180000`).
+
+Opcional: los mismos campos en el documento `hotel/facts` de Firestore reemplazan los del archivo sin volver a desplegar (tarda hasta 5 minutos).
+
+## 2. Probar en su equipo
+```
+npm install
+npm test
+```
+Copie `.env.example` como `.env`, ponga una `ADMIN_TOKEN` y ejecute `npm start`. Abra `http://localhost:3000/admin`, entre con esa clave y escanee el QR con el WhatsApp del hotel (Dispositivos vinculados).
+
+## 3. Publicar en Render Free
+1. Suba el proyecto a un repositorio de GitHub (el `.gitignore` ya excluye claves y sesiones).
+2. En Render: New → Web Service, comando `npm install` y `npm start`, plan Free.
+3. Cargue las variables de `.env.example`. Para no perder la sesión ni las solicitudes en cada reinicio, `FIREBASE_SERVICE_ACCOUNT` es necesaria.
+4. Configure un monitor gratuito (ej. UptimeRobot) que consulte `https://<su-servicio>.onrender.com/health` cada 10 minutos: Render Free se duerme sin tráfico.
+5. Entre a `/admin` y escanee el QR.
+
+## Operación
+- **Panel `/admin`**: estado de WhatsApp y QR, solicitudes y respuesta al huésped por WhatsApp con cambio de estado.
+- **Reiniciar conexión**: si el estado no está en `connected`.
+- **Cerrar sesión** (borra la vinculación): `POST /api/whatsapp/logout` con `{"confirm":"CERRAR SESION"}`. Un cierre desde el teléfono detiene el bot pero no borra nada.
+- **Avisos a recepción**: con `STAFF_WHATSAPP`, cada nueva reserva o queja llega a ese número.
+
+## Cómo funciona
+`src/whatsapp/bot.js` recibe el mensaje → `src/bot/abuse.js` (antispam) → `src/bot/pipeline.js`: atajos sin IA, limpieza de datos sensibles, datos del hotel, IA (`src/bot/ai.js`) o respaldo sin IA (`src/bot/replies.js`), registro de solicitudes (`src/bot/cases.js`), validación de la respuesta y memoria de 15 minutos. Los envíos de recepción pasan por `src/outbox.js` con reintentos. La sesión de WhatsApp se respalda en Firestore (`src/whatsapp/session-backup.js`).
+
+## Colecciones en Firestore
+`cases`, `outbox`, `support_blocks`, `wa_session`, `bot_telemetry`, `hotel` (opcional). Las reglas de Firestore deben negar todo acceso desde clientes: solo el servidor las usa.

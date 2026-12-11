@@ -1,0 +1,54 @@
+'use strict';
+const path = require('node:path');
+const express = require('express');
+const helmet = require('helmet');
+
+const { config, validateConfig } = require('./config');
+const { createStore } = require('./store');
+const { createFactsReader } = require('./bot/facts');
+const { createInterpreter } = require('./bot/ai');
+const { createAbuseGuard } = require('./bot/abuse');
+const { createPipeline } = require('./bot/pipeline');
+const { createOutbox } = require('./outbox');
+const { createWhatsAppBot } = require('./whatsapp/bot');
+const { createAdminRouter } = require('./routes/admin');
+
+validateConfig();
+
+const store = createStore(config);
+const abuse = createAbuseGuard({ store });
+const getFacts = createFactsReader({ store, file: config.factsFile });
+const interpret = createInterpreter({ apiKey: config.gemini.apiKey, model: config.gemini.model });
+
+let outbox = null;
+const notifyStaff = config.staffPhone ? (text) => outbox.enqueue({ target: config.staffPhone, message: text }) : null;
+const getReply = createPipeline({ store, interpret, getFacts, notifyStaff });
+
+const bot = createWhatsAppBot({ config, store, abuse, getReply, onConnected: () => outbox.start() });
+outbox = createOutbox({ store, send: bot.send, canSend: bot.isConnected, isPaused: (target) => abuse.isPaused(bot.keyForTarget(target)) });
+
+const app = express();
+app.disable('x-powered-by');
+app.use(helmet({ contentSecurityPolicy: { directives: { 'img-src': ["'self'", 'data:'] } } }));
+app.get('/health', (req, res) => res.json({ ok: true, whatsapp: bot.status().status }));
+app.use('/admin', express.static(path.join(__dirname, '..', 'public')));
+app.use('/api', createAdminRouter({ adminToken: config.adminToken, bot, outbox, abuse, store }));
+
+const server = app.listen(config.port, async () => {
+  console.log(`[Servidor] Escuchando en el puerto ${config.port}. Panel: /admin`);
+  await abuse.restore();
+  bot.start();
+});
+
+let closing = false;
+async function shutdown(signal) {
+  if (closing) return;
+  closing = true;
+  console.log(`[Servidor] ${signal}: guardando la sesión de WhatsApp y cerrando.`);
+  outbox.stop();
+  await bot.shutdown().catch(() => {});
+  server.close(() => process.exit(0));
+  setTimeout(() => process.exit(0), 8000).unref();
+}
+process.on('SIGTERM', () => shutdown('SIGTERM'));
+process.on('SIGINT', () => shutdown('SIGINT'));

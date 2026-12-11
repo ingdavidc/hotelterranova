@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hotel Terranova · Panel del asistente</title>
+<style>
+  body { font-family: system-ui, sans-serif; margin: 0; background: #f5f6f8; color: #1d2330; }
+  main { max-width: 860px; margin: 0 auto; padding: 16px; }
+  section { background: #fff; border-radius: 10px; padding: 16px; margin-bottom: 16px; box-shadow: 0 1px 3px #0002; }
+  h1 { font-size: 1.3rem; } h2 { font-size: 1.05rem; margin-top: 0; }
+  input, textarea, select, button { font: inherit; padding: 8px; border-radius: 6px; border: 1px solid #c8ccd4; }
+  button { background: #1f5fae; color: #fff; border: 0; cursor: pointer; }
+  .case { border-top: 1px solid #e3e6eb; padding: 10px 0; }
+  .muted { color: #5c6475; font-size: .9rem; }
+  textarea { width: 100%; box-sizing: border-box; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Hotel Terranova · Asistente de WhatsApp</h1>
+  <section id="login">
+    <h2>Acceso</h2>
+    <input id="token" type="password" placeholder="Clave del panel (ADMIN_TOKEN)" autocomplete="off">
+    <button id="enter">Entrar</button>
+  </section>
+  <section id="wa" hidden>
+    <h2>WhatsApp</h2>
+    <p>Estado: <strong id="status">…</strong> <span class="muted" id="phone"></span></p>
+    <img id="qr" alt="Código QR para vincular WhatsApp" hidden>
+    <p><button id="restart">Reiniciar conexión</button></p>
+  </section>
+  <section id="cases" hidden>
+    <h2>Solicitudes y reservas</h2>
+    <div id="list"></div>
+  </section>
+</main>
+<script src="admin.js"></script>
+</body>
+</html>
