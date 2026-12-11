@@ -19,6 +19,39 @@ const OPERATION_ACTIONS = [
 
 const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch'];
 
+// Rutas públicas que un robot podría usar para adivinar claves o llenar el cupo de solicitudes.
+const HUMAN_CHECK_ROUTES = new Set(['POST /api/login', 'POST /api/password-recovery', 'POST /api/public/stay-requests']);
+const TURNSTILE_VERIFY = 'https://challenges.cloudflare.com/turnstile/v0/siteverify';
+
+// Turnstile se activa solo con las dos claves: sin la pública nadie podría obtener un token y el acceso quedaría cerrado.
+const humanCheckEnabled = env => Boolean(env.TURNSTILE_SITE_KEY && env.TURNSTILE_SECRET_KEY);
+
+async function verifyHuman(env, request, body, transport) {
+  if (!humanCheckEnabled(env)) return;
+  const token = body.turnstileToken;
+  if (typeof token !== 'string' || !token || token.length > 2048) {
+    throw new HttpError(403, 'Completa la verificación de seguridad.');
+  }
+  const ip = request.headers.get('CF-Connecting-IP');
+  let result = null;
+  try {
+    const response = await transport(TURNSTILE_VERIFY, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+      body: JSON.stringify({ secret: env.TURNSTILE_SECRET_KEY, response: token, ...(ip && { remoteip: ip }) }),
+      redirect: 'manual',
+    });
+    if (response.ok) result = await response.json().catch(() => null);
+  } catch {
+    result = null;
+  }
+  if (!result) throw new HttpError(503, 'La verificación de seguridad no está disponible. Intenta de nuevo.');
+  const hostname = new URL(request.url).hostname;
+  if (result.success !== true || (result.hostname && result.hostname !== hostname)) {
+    throw new HttpError(403, 'La verificación de seguridad venció o no es válida. Inténtalo de nuevo.');
+  }
+}
+
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
 
@@ -185,6 +218,7 @@ export async function handleTeamRequest(request, env, transport = fetch) {
 
     const provider = createProvider(env, transport);
     const body = mutates ? await readBody(request, route === '/api/site-content' ? SITE_BODY_LIMIT : BODY_LIMIT) : {};
+    if (HUMAN_CHECK_ROUTES.has(method + ' ' + route)) await verifyHuman(env, request, body, transport);
     const token = requestToken(request);
     const hash = token ? await hashToken(token) : null;
     const call = (op, args) => provider.call(op, hash, args);
@@ -234,6 +268,9 @@ export async function handleTeamRequest(request, env, transport = fetch) {
           ...(extras !== undefined && { extras, expectedNightlyRate, expectedExtraPrices, expectedExtrasTotal }),
         }));
       }
+      case 'GET /api/public/turnstile':
+        // La clave del sitio es pública por diseño; la secreta nunca sale del servidor.
+        return respond(200, { siteKey: humanCheckEnabled(env) ? env.TURNSTILE_SITE_KEY : null });
       case 'GET /api/public/content':
         return respond(200, await publicSite('content', {}));
       case 'POST /api/site-content': {

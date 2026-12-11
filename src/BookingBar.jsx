@@ -4,6 +4,8 @@ import { EXTRAS, extraUnit, optionServices, quoteExtras } from './admin/amenitie
 import ExtrasPicker from './admin/ExtrasPicker.jsx';
 import { money } from './admin/cashLedger.js';
 import { staffRequest } from './admin/staffApi.js';
+import { HumanCheck } from './HumanCheck.jsx';
+import { useHumanCheck } from './humanCheck.js';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
 const failure = error => error.status === 404
@@ -31,6 +33,7 @@ export default function BookingBar() {
   const [extras, setExtras] = useState([]);
   const [person, setPerson] = useState({ guestName: '', contact: '' });
   const [reference, setReference] = useState('');
+  const check = useHumanCheck();
   const attempt = useRef({ key: '', id: '' });
   const latest = useRef(0);
 
@@ -69,13 +72,20 @@ export default function BookingBar() {
     // El mismo envío conserva su clave: reintentar no crea otra solicitud.
     const key = JSON.stringify(body);
     if (attempt.current.key !== key) attempt.current = { key, id: crypto.randomUUID() };
+    if (check.missing) {
+      setStatus({ busy: false, error: check.missing });
+      return;
+    }
     setStatus({ busy: true, error: '' });
     try {
-      const data = await staffRequest('/public/stay-requests', { method: 'POST', body: { ...body, requestId: attempt.current.id } });
+      // El token de verificación no forma parte de la clave: un reintento con otro token sigue siendo el mismo envío.
+      const data = await staffRequest('/public/stay-requests', { method: 'POST', body: check.field({ ...body, requestId: attempt.current.id }) });
       setReference(data.reference);
       setStatus({ busy: false, error: '' });
     } catch (error) {
       setStatus({ busy: false, error: failure(error) });
+    } finally {
+      check.reset();
     }
   }
 
@@ -140,7 +150,7 @@ export default function BookingBar() {
                 {choices.map(item => (
                   <li key={optionKey(item)}>
                     <span>
-                      <strong>{item.category}</strong>{item.amenities && ' · ' + optionServices(item.amenities)} · {item.available} disponible(s)
+                      <strong>{item.category}</strong>{item.amenities && ' · ' + optionServices(item.amenities)}
                       {exact(item)
                         ? ' · ' + money(item.nightlyRate) + ' por noche · total ' + money(item.total)
                         : ' · desde ' + money(item.nightlyRateFrom) + ' por noche · total desde ' + money(item.totalFrom)}
@@ -171,6 +181,7 @@ export default function BookingBar() {
                       onChange={event => setPerson({ ...person, contact: event.target.value })} />
                   </label>
                   <p>Usaremos estos datos solo para responder tu solicitud. No se reserva ni se cobra al enviarla.</p>
+                  <HumanCheck {...check.widget} />
                   {status.error && <p className="booking-error" role="alert">{status.error}</p>}
                   <button type="submit" className="btn btn--primary" disabled={status.busy}>
                     {status.busy ? 'Enviando…' : 'Enviar solicitud'}

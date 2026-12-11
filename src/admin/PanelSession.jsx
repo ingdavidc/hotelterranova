@@ -3,20 +3,29 @@ import { Link } from 'react-router-dom';
 import { Hotel } from 'lucide-react';
 import { sessionEvent, staffRequest } from './staffApi.js';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
+import { HumanCheck } from '../HumanCheck.jsx';
+import { useHumanCheck } from '../humanCheck.js';
 import './admin.css';
 
 function RecoveryForm({ onBack }) {
   const [username, setUsername] = useState('');
   const [status, setStatus] = useState({ waiting: false, sent: false, error: '' });
+  const check = useHumanCheck();
 
   async function submit(event) {
     event.preventDefault();
+    if (check.missing) {
+      setStatus({ waiting: false, sent: false, error: check.missing });
+      return;
+    }
     setStatus({ waiting: true, sent: false, error: '' });
     try {
-      await staffRequest('/password-recovery', { method: 'POST', body: { username } });
+      await staffRequest('/password-recovery', { method: 'POST', body: check.field({ username }) });
       setStatus({ waiting: false, sent: true, error: '' });
     } catch (error) {
       setStatus({ waiting: false, sent: false, error: error.message });
+    } finally {
+      check.reset();
     }
   }
 
@@ -34,6 +43,7 @@ function RecoveryForm({ onBack }) {
             <input id="staff-recovery-user" className="admin-input" autoComplete="username" autoCapitalize="none"
               value={username} onChange={event => setUsername(event.target.value)} required />
           </div>
+          <HumanCheck {...check.widget} />
           {status.error && <p className="text-red mb-3" role="alert">{status.error}</p>}
           <button className="admin-btn admin-btn-primary" disabled={status.waiting}>
             {status.waiting ? 'Enviando…' : 'Solicitar recuperación'}
@@ -52,6 +62,7 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
   const [newPassword, setNewPassword] = useState('');
   const [confirmation, setConfirmation] = useState('');
   const [status, setStatus] = useState({ waiting: false, error: '' });
+  const check = useHumanCheck();
 
   async function submit(event) {
     event.preventDefault();
@@ -59,11 +70,15 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
       setStatus({ waiting: false, error: 'Las contraseñas nuevas deben coincidir.' });
       return;
     }
+    if (!changing && check.missing) {
+      setStatus({ waiting: false, error: check.missing });
+      return;
+    }
     setStatus({ waiting: true, error: '' });
     try {
       const { user } = changing
         ? await staffRequest('/password', { method: 'POST', body: { currentPassword: password, newPassword } })
-        : await staffRequest('/login', { method: 'POST', body: { username, password } });
+        : await staffRequest('/login', { method: 'POST', body: check.field({ username, password }) });
       setPassword('');
       setNewPassword('');
       setConfirmation('');
@@ -71,6 +86,7 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
       onComplete(user);
     } catch (error) {
       setStatus({ waiting: false, error: error.message });
+      if (!changing) check.reset();
     }
   }
 
@@ -107,6 +123,7 @@ export function AccountForm({ changing, temporary = false, onComplete, onSignOut
           </div>
         </>
       )}
+      {!changing && <HumanCheck {...check.widget} />}
       {status.error && <p className="text-red mb-3" role="alert">{status.error}</p>}
       <button className="admin-btn admin-btn-primary" disabled={status.waiting}>
         {status.waiting ? 'Guardando…' : temporary ? 'Activar mi cuenta' : changing ? 'Cambiar contraseña' : 'Ingresar'}

@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-11 · Protección pública: cabeceras, Turnstile y disponibilidad sin cupos
+
+- **Tarea y rama** · proteccion-publica en claude/proteccion-publica, sobre c7bdd53. Pedido del dueño tras la auditoría del 10 de diciembre.
+- **Archivos** · public/_headers, src/humanCheck.js, src/HumanCheck.jsx, src/admin/PanelSession.jsx, src/BookingBar.jsx, functions/_shared/team-gateway.js, supabase/migrations/20261211060000_public_no_counts.sql, pruebas (pages-headers, human-check, public-no-counts) y README.
+- **Cambio** · Pages sirve el sitio y el panel con CSP, X-Frame-Options DENY, nosniff, Referrer-Policy y Permissions-Policy (antes sin cabeceras: el panel podía incrustarse en otro sitio). Turnstile opcional en ingreso, recuperación y solicitudes públicas: activo solo con TURNSTILE_SITE_KEY y TURNSTILE_SECRET_KEY; el gateway lo valida antes de Supabase y el token nunca llega a la base. La consulta pública ya no publica el número de habitaciones libres (categories, options y rateOptions sin `available`); solo aparecen habitaciones En servicio. La web dejó de mostrar «N disponible(s)».
+- **Pruebas** · npm test (149/149), npm run lint, npm run build (dist/_headers publicado) y git diff --check. Pruebas nuevas: cabeceras, Turnstile inactivo sin las dos claves, 403 sin token o con rechazo sin consultar Supabase, dominio ajeno 403, Cloudflare caído 503, token sin reenviarse a Supabase, y SQL con todas las migraciones: sin cupos y sin habitaciones fuera de servicio.
+- **No verificado** · widget de Turnstile en navegador con claves reales o de prueba (requiere crear el widget en Cloudflare) y cabeceras en producción.
+- **Producción** · aplicar la migración 20261211060000 (aditiva, sin datos) antes o junto con el despliegue; el sitio funciona con o sin ella. Crear el widget de Turnstile y cargar las dos variables cuando el dueño lo apruebe.
+- **Reversión** · git revert del commit en la rama. La migración no guarda datos y puede quedarse; para quitarla: `drop function public.terranova_site(text, text, jsonb); drop function terranova.without_counts(jsonb); alter function terranova.site_rates(text, text, jsonb) set schema public; alter function public.site_rates(text, text, jsonb) rename to terranova_site;` y repetir el revoke/grant a service_role. Turnstile se desactiva quitando una de sus variables.
+
 ## 2026-12-10 · Recargos por servicios de habitación
 
 - **Tarea y rama** · recargos-servicios en codex/recargos-servicios, sobre 3d83fe1.
