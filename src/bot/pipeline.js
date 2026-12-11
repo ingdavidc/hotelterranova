@@ -26,7 +26,21 @@ function createConversationMemory(now = Date.now) {
   };
 }
 
-function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = Date.now }) {
+// El huésped pide hablar con una persona (texto en minúsculas y sin tildes).
+const HUMAN = /\b(?:asesor[a]?|humano|persona real|recepcionista|hablar con (?:alguien|recepcion|una persona|el hotel)|atencion humana)\b/;
+
+/**
+ * onHandoff(conversationId): opcional. Avisa al panel del hotel que Recepción debe atender el chat
+ * (nueva reserva o queja, o el huésped pidió una persona). Requiere ctx.conversationId.
+ */
+function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHandoff = null, now = Date.now }) {
+  const handoff = (ctx) => {
+    if (!onHandoff || !ctx.conversationId) return false;
+    Promise.resolve().then(() => onHandoff(ctx.conversationId))
+      .catch((err) => console.warn('[Bot] No se pudo avisar a Recepción en el panel:', err.code || err.name));
+    return true;
+  };
+
   const memory = createConversationMemory(now);
 
   async function describeStatus(radicado, ctx, facts) {
@@ -50,6 +64,7 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
       notifyStaff(`Nueva ${kind === 'reservation' ? 'solicitud de reserva' : 'queja o solicitud'} *${radicado}* de ${ctx.name || 'un huésped'}:\n${text}`)
         .catch((err) => console.warn('[Bot] Aviso a recepción no encolado:', err.code || err.name));
     }
+    handoff(ctx);
     return { radicado, repeated: false };
   }
 
@@ -72,6 +87,12 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
     const message = redact(text).trim();
     const description = normalize(message);
     if (INJECTION.test(description)) return fixed.scope;
+    if (HUMAN.test(description)) {
+      if (handoff(ctx)) return 'Listo, le aviso a Recepción para que te escriba por aquí en cuanto pueda.';
+      return facts.receptionPhone
+        ? `Con gusto. Puedes comunicarte con recepción al ${facts.receptionPhone}.`
+        : 'Con gusto. Recepción te atenderá en cuanto pueda.';
+    }
 
     const conversation = memory(ctx.key);
     const decision = (await interpret({ message, history: conversation.history, facts, awaiting: conversation.awaiting }))

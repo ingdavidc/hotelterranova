@@ -27,6 +27,14 @@ Copie `.env.example` como `.env`, ponga una `ADMIN_TOKEN` y ejecute `npm start`.
 4. Configure un monitor gratuito (ej. UptimeRobot) que consulte `https://<su-servicio>.onrender.com/health` cada 10 minutos: Render Free se duerme sin tráfico.
 5. Entre a `/admin` y escanee el QR.
 
+## Panel del hotel (Bandeja y QR)
+Con `HOTEL_BOT_TOKEN` (la misma clave que `TERRANOVA_BOT_TOKEN` en Cloudflare Pages), el bot se enlaza con el panel del hotel (`src/hotel-link.js`):
+- Cada mensaje de un huésped aparece en **Operación → Bandeja WhatsApp**. Si Recepción toma el chat, el bot deja de responder ahí hasta que lo devuelvan. Antes de enviar cada respuesta, el panel la autoriza.
+- Las respuestas que Recepción escribe en la bandeja las envía el bot en segundos y quedan como «Enviado».
+- Al registrar una reserva o queja, o si el huésped pide hablar con una persona, el chat queda «Espera a Recepción».
+- Cada 4 segundos el bot informa su estado y, si hace falta, el código QR: se escanea en **Administración → Conexión WhatsApp**, donde también se puede reiniciar la conexión o cambiar de número.
+- Si el panel no responde, el bot sigue atendiendo y lo registra en el log.
+
 ## Operación
 - **Panel `/admin`**: estado de WhatsApp y QR, solicitudes y respuesta al huésped por WhatsApp con cambio de estado.
 - **Reiniciar conexión**: si el estado no está en `connected`. Si otro servidor abre la misma sesión (código 440, por ejemplo dos instancias durante un despliegue), el bot se detiene en vez de expulsarse con la otra sin fin: deje una sola instancia y pulse Reiniciar.

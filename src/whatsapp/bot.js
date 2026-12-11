@@ -14,7 +14,7 @@ const { senderKey } = require('../bot/abuse');
 const { restoreSession, clearSession, createBackupScheduler } = require('./session-backup');
 const { STABLE_CONNECTION_MS, resolveWaVersion, createRetryPolicy } = require('./connection');
 
-function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () => {} }) {
+function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConnected = () => {} }) {
   const dir = config.authDir;
   const backup = createBackupScheduler(store, dir);
   const retry = createRetryPolicy();
@@ -24,7 +24,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
   let halted = false;
   let reconnectTimer = null;
   let stableTimer = null;
-  const state = { status: 'disconnected', qrDataUrl: null, user: null, lastError: null };
+  const state = { status: 'disconnected', qr: null, qrDataUrl: null, user: null, lastError: null };
 
   const publish = () => store.set('bot_telemetry', 'whatsapp', {
     status: state.status, bot_phone: phoneOf(state.user?.id), updated_at: new Date().toISOString(),
@@ -118,6 +118,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
       current.ev.on('connection.update', async ({ connection, lastDisconnect, qr }) => {
         if (qr) {
           state.status = 'qr_ready';
+          state.qr = qr;
           state.qrDataUrl = await QRCode.toDataURL(qr, { width: 320, margin: 2 }).catch(() => null);
           console.log('\nEscanee el QR desde el panel (/admin) o aquí:\n');
           qrcodeTerminal.generate(qr, { small: true });
@@ -126,6 +127,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
         if (connection === 'close') {
           if (stableTimer) { clearTimeout(stableTimer); stableTimer = null; }
           const code = lastDisconnect?.error?.output?.statusCode;
+          state.qr = null;
           state.qrDataUrl = null;
           state.user = null;
           console.log(`[WhatsApp] Conexión cerrada (código ${code}).`);
@@ -139,6 +141,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
           if (stableTimer) clearTimeout(stableTimer);
           stableTimer = setTimeout(() => { stableTimer = null; retry.reset(); }, STABLE_CONNECTION_MS);
           state.status = 'connected';
+          state.qr = null;
           state.qrDataUrl = null;
           state.user = current.user;
           console.log('[WhatsApp] Conectado.');
@@ -163,7 +166,11 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
             if (!await abuse.accept(key, id, signature)) continue;
             queueReply(key, async () => {
               if (abuse.isPaused(key) || sock !== current) return;
-              const reply = await getReply({ id, key, jid: remoteJid, phone, text, name: msg.pushName });
+              const conversation = await recordInbound({ chatKey: remoteJid, phone, name: msg.pushName, text, externalId: id });
+              // Recepción atiende este chat (o ya se procesó este mensaje): el bot no responde.
+              if (conversation && (conversation.duplicate || conversation.status !== 'bot')) return;
+              const reply = await getReply({ id, key, jid: remoteJid, phone, text, name: msg.pushName, conversationId: conversation?.id });
+              if (conversation && !await mayReply(conversation, reply)) return;
               if (!abuse.isPaused(key) && sock === current) await current.sendMessage(remoteJid, { text: reply }, { quoted: msg });
             });
           } catch (err) {
@@ -175,6 +182,24 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
       console.error('[WhatsApp] Error al iniciar:', err.message);
       state.lastError = err.message;
       scheduleReconnect();
+    }
+  }
+
+  // Enlace con el panel del hotel. Si el panel no responde, el bot sigue atendiendo.
+  async function recordInbound(message) {
+    if (!link) return null;
+    try { return await link.inbound(message); } catch (err) {
+      console.warn('[Panel] Mensaje no registrado en la bandeja:', err.code || err.name);
+      return null;
+    }
+  }
+
+  async function mayReply(conversation, reply) {
+    try {
+      return (await link.authorize({ id: conversation.id, revision: conversation.revision, body: reply })).send === true;
+    } catch (err) {
+      console.warn('[Panel] Respuesta no autorizada por el panel; se envía igual:', err.code || err.name);
+      return !(err.code && /^HTTP_4/.test(err.code));
     }
   }
 
@@ -201,6 +226,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
     closeSocket();
     state.status = 'disconnected';
     state.user = null;
+    state.qr = null;
     state.qrDataUrl = null;
     await clearSession(store, dir);
     setTimeout(() => start(), 2000);
@@ -217,7 +243,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, onConnected = () =>
   return {
     start, restart, logout, shutdown, send,
     isConnected: () => state.status === 'connected',
-    status: () => ({ status: state.status, qrDataUrl: state.qrDataUrl, botPhone: phoneOf(state.user?.id) || null, lastError: state.lastError }),
+    status: () => ({ status: state.status, qr: state.qr, qrDataUrl: state.qrDataUrl, botPhone: phoneOf(state.user?.id) || null, lastError: state.lastError }),
     keyForTarget: (target) => { try { const jid = toJid(target); return senderKey(jid, phoneOf(jid)); } catch { return ''; } },
   };
 }

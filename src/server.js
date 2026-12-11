@@ -13,6 +13,7 @@ const { createAbuseGuard } = require('./bot/abuse');
 const { createPipeline } = require('./bot/pipeline');
 const { createOutbox } = require('./outbox');
 const { createWhatsAppBot } = require('./whatsapp/bot');
+const { createHotelLink } = require('./hotel-link');
 const { createAdminRouter } = require('./routes/admin');
 
 validateConfig();
@@ -26,9 +27,11 @@ const interpret = createInterpreter({ apiKey: config.gemini.apiKey, model: confi
 
 let outbox = null;
 const notifyStaff = config.staffPhone ? (text) => outbox.enqueue({ target: config.staffPhone, message: text }) : null;
-const getReply = createPipeline({ store, interpret, getFacts, notifyStaff });
+const link = createHotelLink({ baseUrl: config.hotelSiteUrl, token: config.hotelBotToken });
+if (!link) console.warn('[Config] Sin HOTEL_BOT_TOKEN: las conversaciones no llegan a la Bandeja del panel del hotel.');
+const getReply = createPipeline({ store, interpret, getFacts, notifyStaff, onHandoff: link && ((id) => link.escalate(id)) });
 
-const bot = createWhatsAppBot({ config, store, abuse, getReply, onConnected: () => outbox.start() });
+const bot = createWhatsAppBot({ config, store, abuse, getReply, link, onConnected: () => outbox.start() });
 outbox = createOutbox({
   store, send: bot.send, canSend: bot.isConnected,
   isPaused: (target, pauseKey) => abuse.isPaused(pauseKey || bot.keyForTarget(target)),
@@ -46,6 +49,7 @@ const server = app.listen(config.port, async () => {
   console.log(`[Servidor] Escuchando en el puerto ${config.port}. Panel: /admin`);
   await abuse.restore();
   bot.start();
+  if (link) link.start(bot);
 });
 
 let closing = false;
@@ -54,6 +58,7 @@ async function shutdown(signal) {
   closing = true;
   console.log(`[Servidor] ${signal}: guardando la sesión de WhatsApp y cerrando.`);
   outbox.stop();
+  if (link) link.stop();
   await bot.shutdown().catch(() => {});
   server.close(() => process.exit(0));
   setTimeout(() => process.exit(0), 8000).unref();
