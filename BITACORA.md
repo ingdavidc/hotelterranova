@@ -10,6 +10,15 @@
 - **Producción** · aplicar la migración 20261211060000 (aditiva, sin datos) antes o junto con el despliegue; el sitio funciona con o sin ella. Crear el widget de Turnstile y cargar las dos variables cuando el dueño lo apruebe.
 - **Reversión** · git revert del commit en la rama. La migración no guarda datos y puede quedarse; para quitarla: `drop function public.terranova_site(text, text, jsonb); drop function terranova.without_counts(jsonb); alter function terranova.site_rates(text, text, jsonb) set schema public; alter function public.site_rates(text, text, jsonb) rename to terranova_site;` y repetir el revoke/grant a service_role. Turnstile se desactiva quitando una de sus variables.
 
+## 2026-12-11 · Bandeja y enlace del bot de WhatsApp (base de datos y API)
+
+- **Tarea y rama** · `bandeja-bot` en `codex/bandeja-bot`, sobre `d6485ba` (asistente-whatsapp sobre el rediseño). Entrega 2a de 3.
+- **Archivos** · `supabase/migrations/20261210011000_conversations.sql` y `supabase/conversations-migration.test.js` (traídos sin cambios de `965c9bc`), `supabase/migrations/20261211020000_whatsapp_bot.sql`, `supabase/whatsapp-bot-migration.test.js`, `functions/_shared/team-gateway.js`, `functions/_shared/bot-gateway.test.js`, `README.md` y `AGENTS.md`.
+- **Cambio** · Conversaciones de canal con clave de chat y teléfono, mensajes de hasta 4.096 caracteres, estados `sent` y `failed` y deduplicación por id de WhatsApp. La tabla `bot_link` guarda el estado, el QR y las órdenes de reinicio o cambio de número. El RPC `terranova_bot` (`sync`, `inbound`, `reply`, `escalate`) se usa solo desde `/api/bot`, con `TERRANOVA_BOT_TOKEN` y comparación en tiempo constante. El RPC `terranova_whatsapp` ofrece estado y QR (el QR solo para Administración y con latido de menos de 1 minuto) y órdenes con confirmación. Rutas `/api/inbox` y `/api/whatsapp-link` con sesión y mismo origen.
+- **Pruebas** · `npm test` (167/167, incluidas 9 de la migración del enlace, 11 de la bandeja y 3 del gateway del bot), `npm run lint` y `git diff --cached --check`.
+- **Pendiente** · 2b: pantallas Bandeja y Conexión WhatsApp con QR. 2c: cliente del enlace en el bot. Prueba local de punta a punta. Aplicar las migraciones y publicar en producción requiere autorización. La migración de la bandeja lleva una fecha anterior a las ya aplicadas: aplicarla a mano, en orden, antes de `whatsapp_bot`.
+- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`. Si las migraciones se aplicaron, conservar las tablas y el historial: los triggers impiden borrarlo.
+
 ## 2026-12-11 · Pantalla del Asistente de WhatsApp
 
 - **Tarea y rama** · `asistente-whatsapp` en `codex/asistente-whatsapp`, sobre `2d857bc` (rediseño del panel, sin publicar).

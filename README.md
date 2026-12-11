@@ -233,6 +233,16 @@ Con sesión, **Llegadas** y **Estadías y salidas** usan la misma pantalla de Re
 - `GET /api/assistant` y `POST /api/assistant` exigen Administración con contraseña personalizada y mismo origen. El guardado envía la versión cargada; si otra sesión guardó antes, responde 409 y conserva el borrador en pantalla.
 - `src/assistantSchema.js` valida en el navegador y en Pages: campos permitidos, longitudes, listas sin repetidos. El RPC vuelve a comprobar la forma y el tamaño (16 KiB).
 
+### Bandeja de WhatsApp y enlace del bot
+
+El bot de WhatsApp (Baileys) corre aparte, en Render, y se comunica con el sistema por `POST /api/bot`. Se identifica con `Authorization: Bearer <TERRANOVA_BOT_TOKEN>`, una clave de al menos 32 caracteres que se carga igual en Cloudflare Pages y en Render. Sin esa clave, el enlace responde 503. El bot solo toca conversaciones y el estado de la conexión: nunca habitaciones, tarifas, reservas ni caja.
+
+- Aplica en orden `supabase/migrations/20261210011000_conversations.sql` (bandeja, de `codex/whatsapp-vista-previa`) y `supabase/migrations/20261211020000_whatsapp_bot.sql`. Ambas requieren equipo y caja (`cash_time`).
+- Operaciones del bot: `sync` (latido cada pocos segundos con el estado y el QR; recibe la orden pendiente y la cola de respuestas de Recepción, y confirma los envíos), `inbound` (mensaje del huésped; crea o reutiliza la conversación y descarta repetidos por id de WhatsApp), `reply` (solo se autoriza si el bot conserva la conversación en la misma revisión) y `escalate` (deja el chat en espera de Recepción).
+- Personal: `GET /api/inbox` y `POST /api/inbox` (`claim`, `reply`, `transfer`, `return`) para Recepción y Administración. Al tomar una conversación el bot deja de responder en ese chat hasta que se devuelva.
+- `GET /api/whatsapp-link` muestra el estado de la conexión. El QR solo lo ve Administración y solo si el bot dio señal de vida en el último minuto. `POST /api/whatsapp-link` con `restart`, o con `logout` y `confirm: "CAMBIAR NUMERO"`, deja una orden que el bot ejecuta en su siguiente latido. Solo Administración.
+- Los números de teléfono y mensajes de los huéspedes quedan en la base del hotel. El historial no se borra (triggers de la bandeja).
+
 ### Abrir el panel de personal
 
 Requiere Node.js 24.16 o posterior dentro de la rama 24. Crea la primera cuenta de Administración en una base vacía con una contraseña de al menos 6 caracteres. En PowerShell 7 escribe la contraseña cuando se abra el campo enmascarado.

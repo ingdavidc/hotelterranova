@@ -19,6 +19,9 @@ const OPERATION_ACTIONS = [
 ];
 
 const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch'];
+const INBOX_ACTIONS = ['claim', 'reply', 'transfer', 'return'];
+const BOT_OPS = ['sync', 'inbound', 'reply', 'escalate'];
+const BOT_TOKEN_MIN = 32;
 
 // Rutas públicas que un robot podría usar para adivinar claves o llenar el cupo de solicitudes.
 const HUMAN_CHECK_ROUTES = new Set(['POST /api/login', 'POST /api/password-recovery', 'POST /api/public/stay-requests']);
@@ -55,6 +58,18 @@ async function verifyHuman(env, request, body, transport) {
 
 const hex = bytes => Array.from(new Uint8Array(bytes), byte => byte.toString(16).padStart(2, '0')).join('');
 const hashToken = async token => hex(await crypto.subtle.digest('SHA-256', new TextEncoder().encode(token)));
+
+/** Compara la clave del bot sin revelar por tiempos cuánto coincide. Sin clave configurada, el enlace queda apagado. */
+async function authorizeBot(request, env) {
+  const expected = env.TERRANOVA_BOT_TOKEN || '';
+  if (expected.length < BOT_TOKEN_MIN) throw new HttpError(503, 'El enlace del bot aún requiere configuración.');
+  const header = request.headers.get('Authorization') || '';
+  const given = header.startsWith('Bearer ') ? header.slice(7) : '';
+  const [a, b] = await Promise.all([hashToken('terranova.bot:' + given), hashToken('terranova.bot:' + expected)]);
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  if (!given || diff !== 0) throw new HttpError(401, 'El bot no está autorizado.');
+}
 
 function respond(status, data, headers = {}) {
   return Response.json(data, {
@@ -213,6 +228,14 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     const method = request.method;
     const route = url.pathname;
     const mutates = method === 'POST' || method === 'PATCH';
+    // El bot de WhatsApp es un servidor, no un navegador: se identifica con su clave y no con cookie ni origen.
+    if (route === '/api/bot') {
+      if (method !== 'POST') throw new HttpError(405, 'Método no permitido.');
+      await authorizeBot(request, env);
+      const { op, ...data } = await readBody(request);
+      if (!BOT_OPS.includes(op)) throw badRequest('La operación del bot no es válida.');
+      return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_bot'));
+    }
     if (mutates && request.headers.get('Origin') !== url.origin) {
       throw new HttpError(403, 'Origen no permitido.');
     }
@@ -249,6 +272,10 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     const staffAssistant = (op, args) => {
       if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
       return provider.call(op, hash, args, 'terranova_assistant');
+    };
+    const staffCall = (rpc, op, args) => {
+      if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
+      return provider.call(op, hash, args, rpc);
     };
     const stayQuery = () => ({
       checkIn: url.searchParams.get('checkIn'),
@@ -309,6 +336,20 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       }
       case 'GET /api/operations':
         return respond(200, await operations('board', {}));
+      // Bandeja de WhatsApp: Recepción y Administración. Las respuestas quedan en cola y las envía el bot.
+      case 'GET /api/inbox': {
+        const id = url.searchParams.get('id');
+        return respond(200, await staffCall('terranova_conversations', id ? 'detail' : 'list', id ? { id } : {}));
+      }
+      case 'POST /api/inbox': {
+        const { action, ...data } = body;
+        if (!INBOX_ACTIONS.includes(action)) throw badRequest('La operación de la bandeja no es válida.');
+        return respond(200, await staffCall('terranova_conversations', action, data));
+      }
+      case 'GET /api/whatsapp-link':
+        return respond(200, await staffCall('terranova_whatsapp', 'link', {}));
+      case 'POST /api/whatsapp-link':
+        return respond(200, await staffCall('terranova_whatsapp', 'command', body));
       case 'POST /api/operations': {
         const { action, ...data } = body;
         if (!OPERATION_ACTIONS.includes(action)) throw badRequest('La operación no es válida.');
