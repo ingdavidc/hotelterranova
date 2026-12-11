@@ -34,11 +34,16 @@ function stripPending(value) {
  *
  * Rendimiento: solo una lectura a la vez. Con datos vencidos se responde con ellos y se actualizan en segundo
  * plano, así un mensaje nunca espera la consulta al sitio del hotel (salvo la primera vez).
+ *
+ * liveAssistant (opcional): datos de la pantalla Asistente WhatsApp del panel. Cuando el panel tiene datos
+ * guardados, mandan sobre el archivo, incluso un campo vacío (el bot remite a recepción en vez de usar el
+ * archivo). Si falla la lectura, se conserva la última buena.
  */
-function createFactsReader({ store, file, liveRooms = null, now = Date.now }) {
+function createFactsReader({ store, file, liveRooms = null, liveAssistant = null, now = Date.now }) {
   let cache = null;
   let cachedAt = 0;
   let lastLive = null;
+  let lastAssistant = null;
   let lastBase = {};
   let loading = null;
 
@@ -59,15 +64,21 @@ function createFactsReader({ store, file, liveRooms = null, now = Date.now }) {
     try { remote = store ? await store.get('hotel', 'facts') : null; } catch (err) {
       console.warn('[Datos] No se pudieron leer los datos remotos del hotel:', err.code || err.name);
     }
-    if (liveRooms) {
-      try {
-        const live = await liveRooms();
-        if (live.length || !lastLive) lastLive = live;
-      } catch (err) {
-        console.warn('[Datos] No se pudieron leer las tarifas del sistema del hotel:', err.code || err.name);
-      }
+    const [rooms, assistant] = await Promise.allSettled([
+      liveRooms ? liveRooms() : null,
+      liveAssistant ? liveAssistant() : null,
+    ]);
+    if (rooms.status === 'fulfilled' && rooms.value) {
+      if (rooms.value.length || !lastLive) lastLive = rooms.value;
+    } else if (rooms.status === 'rejected') {
+      console.warn('[Datos] No se pudieron leer las tarifas del sistema del hotel:', rooms.reason?.code || rooms.reason?.name);
     }
-    const merged = { ...base, ...(remote || {}) };
+    if (assistant.status === 'fulfilled') {
+      if (assistant.value) lastAssistant = assistant.value;
+    } else {
+      console.warn('[Datos] No se pudieron leer los datos del asistente del panel:', assistant.reason?.code || assistant.reason?.name);
+    }
+    const merged = { ...base, ...(remote || {}), ...(lastAssistant || {}) };
     if (lastLive) merged.rooms = lastLive;
     const next = stripPending(merged) || {};
     if (!next.name) next.name = 'Hotel Terranova';

@@ -9,7 +9,7 @@ Basado en el bot de ROYOTA. Usa solo servicios gratuitos: Baileys (WhatsApp Web)
 ## 1. Datos del hotel
 **Habitaciones y tarifas:** el bot las lee en vivo del sitio del hotel (`HOTEL_SITE_URL`, por defecto `https://hotelterranova.pages.dev`), con la misma consulta pública de disponibilidad que usa la web. Solo lee; nunca escribe en el sistema del hotel. Un cambio en **Administración → Habitaciones** le llega en máximo 5 minutos. Muestra categoría, capacidad, tarifa "desde" y servicios, nunca cupos. Si el sitio no responde, conserva la última lectura buena; si nunca la tuvo, remite a recepción. Nunca presenta datos del modo ejemplo como reales.
 
-**Contacto, horarios, servicios, pagos y políticas:** en `data/hotel.json`. Lo que siga diciendo `[COMPLETAR]` no se muestra: el bot responde "recepción lo confirma".
+**Contacto, horarios, servicios, pagos y políticas:** se editan en el panel del hotel, **Administración → Asistente WhatsApp**. El bot los lee de `/api/public/assistant` (solo GET) y le llegan en máximo 5 minutos. Cuando el panel tiene datos guardados, mandan sobre `data/hotel.json`, incluso un campo vacío: el bot remite a recepción. Mientras el panel no tenga nada guardado o no responda, rige `data/hotel.json`; lo que siga diciendo `[COMPLETAR]` no se muestra.
 
 Opcional: los mismos campos en el documento `hotel/facts` de Firestore reemplazan los del archivo sin volver a desplegar (tarda hasta 5 minutos).
 
