@@ -17,7 +17,7 @@
 - **Cambio** · Conversaciones de canal con clave de chat y teléfono, mensajes de hasta 4.096 caracteres, estados `sent` y `failed` y deduplicación por id de WhatsApp. La tabla `bot_link` guarda el estado, el QR y las órdenes de reinicio o cambio de número. El RPC `terranova_bot` (`sync`, `inbound`, `reply`, `escalate`) se usa solo desde `/api/bot`, con `TERRANOVA_BOT_TOKEN` y comparación en tiempo constante. El RPC `terranova_whatsapp` ofrece estado y QR (el QR solo para Administración y con latido de menos de 1 minuto) y órdenes con confirmación. Rutas `/api/inbox` y `/api/whatsapp-link` con sesión y mismo origen.
 - **Pruebas** · `npm test` (167/167, incluidas 9 de la migración del enlace, 11 de la bandeja y 3 del gateway del bot), `npm run lint` y `git diff --cached --check`.
 - **Pendiente** · 2b: pantallas Bandeja y Conexión WhatsApp con QR. 2c: cliente del enlace en el bot. Prueba local de punta a punta. Aplicar las migraciones y publicar en producción requiere autorización. La migración de la bandeja lleva una fecha anterior a las ya aplicadas: aplicarla a mano, en orden, antes de `whatsapp_bot`.
-- **Rollback local** · `git revert <sha>` en `codex/bandeja-bot`. Si las migraciones se aplicaron, conservar las tablas y el historial: los triggers impiden borrarlo.
+- **Rollback local** · `git revert 4a60e0d979760af6cba0f25adf0dbd33d91e3ab6` en `codex/bandeja-bot`. Si las migraciones se aplicaron, conservar las tablas y el historial: los triggers impiden borrarlo.
 
 ## 2026-12-11 · Pantalla del Asistente de WhatsApp
 
