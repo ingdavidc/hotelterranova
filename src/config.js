@@ -27,6 +27,11 @@ const config = {
   trustProxy: Number(env('TRUST_PROXY', process.env.RENDER ? '1' : '0')),
 };
 
+// https sin ruta; http solo hacia este mismo equipo (localhost o 127.0.0.1), para la prueba local del panel.
+function validSiteUrl(url) {
+  return /^https:\/\/[^\s/]+\/?$/.test(url) || /^http:\/\/(?:localhost|127\.0\.0\.1)(?::\d{1,5})?\/?$/.test(url);
+}
+
 function validateConfig() {
   const problems = [];
   if (config.adminToken.length < 24) problems.push('ADMIN_TOKEN debe tener al menos 24 caracteres');
@@ -35,7 +40,7 @@ function validateConfig() {
   if (!Number.isInteger(config.trustProxy) || config.trustProxy < 0 || config.trustProxy > 5) problems.push('TRUST_PROXY debe ser un número de 0 a 5');
   if (config.hotelBotToken && config.hotelBotToken.length < 32) problems.push('HOTEL_BOT_TOKEN debe tener al menos 32 caracteres');
   if (config.hotelBotToken && !config.hotelSiteUrl) problems.push('HOTEL_BOT_TOKEN requiere HOTEL_SITE_URL');
-  if (config.hotelSiteUrl && !/^https:\/\/[^\s/]+\/?$/.test(config.hotelSiteUrl)) problems.push('HOTEL_SITE_URL debe ser una dirección https sin ruta (ej. https://hotelterranova.pages.dev)');
+  if (config.hotelSiteUrl && !validSiteUrl(config.hotelSiteUrl)) problems.push('HOTEL_SITE_URL debe ser una dirección https sin ruta (ej. https://hotelterranova.pages.dev)');
   if (config.staffPhone && !/^\d{8,15}$/.test(config.staffPhone)) problems.push('STAFF_WHATSAPP debe tener solo dígitos, con indicativo (ej. 573001234567)');
   if (config.firebaseServiceAccount) {
     try { JSON.parse(config.firebaseServiceAccount); } catch { problems.push('FIREBASE_SERVICE_ACCOUNT no es un JSON válido'); }
@@ -45,4 +50,4 @@ function validateConfig() {
   if (!config.firebaseServiceAccount) console.warn('[Config] Sin FIREBASE_SERVICE_ACCOUNT: datos en archivo local (se pierden si el hosting borra el disco).');
 }
 
-module.exports = { config, validateConfig };
+module.exports = { config, validateConfig, validSiteUrl };
