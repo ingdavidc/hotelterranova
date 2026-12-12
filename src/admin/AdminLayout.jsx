@@ -8,6 +8,8 @@ import {
 import {
   MODULES, PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, moduleForPath, navigationFor, resolveProfile, saveProfile,
 } from './roles.js';
+import ReservationAlerts from './ReservationAlerts.jsx';
+import { useReservationAlerts } from './reservationAlerts.js';
 import './admin.css';
 import './operations.css';
 
@@ -34,6 +36,10 @@ export default function AdminLayout({ user, signOut, signOutError, cashSession }
   const [demoProfile, setDemoProfile] = useState(() => loadProfile(profileStorage()));
   const managed = Boolean(user);
   const profile = user?.role ?? demoProfile;
+
+  // Bandeja y Llegadas: los perfiles que pueden decidir una reserva reciben el aviso en cualquier pantalla.
+  const alerts = useReservationAlerts(managed && canAccess(profile, MODULES.inbox.path, { managed }));
+  const pending = { inbox: alerts.chat, arrivals: alerts.web };
 
   const changeProfile = (value) => {
     const next = resolveProfile(value);
@@ -94,6 +100,9 @@ export default function AdminLayout({ user, signOut, signOutError, cashSession }
                   <NavLink key={item.id} to={item.path} end className={({ isActive }) => `admin-nav-link ${isActive ? 'active' : ''}`}>
                     <Icon size={20} aria-hidden="true" />
                     <span>{item.label}</span>
+                    {pending[item.id] > 0 && (
+                      <span className="admin-nav-count">{pending[item.id]}<span className="sr-only"> por decidir</span></span>
+                    )}
                   </NavLink>
                 );
               })}
@@ -146,6 +155,7 @@ export default function AdminLayout({ user, signOut, signOutError, cashSession }
             )}
           </div>
         </header>
+        <ReservationAlerts alerts={alerts} pathname={pathname} />
         <div className="admin-content">
           {signOutError && <p className="text-red mb-2" role="alert">{signOutError}</p>}
           {allowed ? <Outlet context={{ profile, user, cashSession: { ...cashSession, signOutError } }} /> : <Navigate to={home} replace />}

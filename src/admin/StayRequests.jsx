@@ -1,13 +1,21 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Globe, Inbox } from 'lucide-react';
 import { extraLinesText, optionServices } from './amenities.js';
 import { money } from './cashLedger.js';
+import { newStayRequests } from './reservationAlerts.js';
 import { useStaffResource } from './staffResource.js';
 import { EmptyState, SectionHeading } from './ui.jsx';
 
 /** Solicitudes llegadas desde la web. Solo la confirmación manual crea la reserva. */
 export default function StayRequests({ open, version }) {
   const resource = useStaffResource('/stay-requests?v=' + version);
+  // Si llega una solicitud con esta pantalla abierta, la lista se actualiza sola.
+  const reload = useEffectEvent(() => resource.refresh());
+  useEffect(() => {
+    const listener = () => reload();
+    window.addEventListener(newStayRequests, listener);
+    return () => window.removeEventListener(newStayRequests, listener);
+  }, []);
   return (
     <section className="admin-panel">
       <SectionHeading icon={Globe} title="Solicitudes desde la web"

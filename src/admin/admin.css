@@ -82,6 +82,9 @@
 .admin-nav-link.active { background: var(--admin-ivory); color: var(--admin-deep); font-weight: 700; box-shadow: inset 5px 0 0 var(--admin-orange); }
 .admin-nav-link.active svg { color: var(--admin-accent); }
 
+.admin-container .sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.admin-nav-count { margin-left: auto; min-width: 24px; padding: 2px 7px; border-radius: 999px; background: var(--admin-orange); color: var(--admin-deep); font-size: 0.78rem; font-weight: 700; text-align: center; }
+
 .admin-sidebar-footer { padding: 12px 20px; border-top: 1px solid rgba(255,255,255,0.12); }
 .admin-logout-btn { display: flex; align-items: center; gap: 10px; width: 100%; min-height: 40px; color: #dbe8e0; font-size: 0.9rem; text-decoration: none; }
 .admin-logout-btn:hover { color: #fdba74; }
@@ -98,6 +101,12 @@
   background: var(--admin-surface);
   border-bottom: 1px solid var(--admin-line);
 }
+
+/* Reservas por decidir: queda visible aunque se desplace la pantalla. */
+.reservation-alerts { position: sticky; top: 0; z-index: 5; }
+.reservation-alert { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; padding: 10px max(28px, calc((100% - 1240px) / 2)); background: var(--admin-orange); border-bottom: 1px solid var(--admin-line-strong); color: var(--admin-deep); }
+.reservation-alert a { color: inherit; font-weight: 700; text-decoration: underline; }
+.reservation-alert.is-quiet { background: var(--admin-warn-bg); color: var(--admin-warn); font-size: 0.85rem; }
 
 .admin-heading { display: flex; align-items: center; gap: 14px; min-width: 0; }
 .admin-heading-icon { display: grid; flex: 0 0 auto; place-items: center; width: 48px; height: 48px; border-radius: 14px; background: var(--admin-deep); color: #fdba74; }
@@ -367,6 +376,7 @@ input:checked + .slider::before { transform: translateX(20px); }
   .admin-nav-title { grid-column: 1 / -1; margin: 10px 4px 2px; }
   .admin-main { overflow-y: visible; }
   .admin-header { padding: 12px 16px; }
+  .reservation-alert { padding: 10px 16px; }
   .admin-content { padding: 16px 12px 32px; }
   .admin-panel { margin-bottom: 14px; padding: 16px; }
 }

@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-12 · Sonido y aviso de reservas nuevas en todo el panel
+
+- **Tarea y rama** · aviso-reservas en claude/aviso-reservas, sobre dc6a118. Pedido del dueño.
+- **Archivos** · src/admin/reservationAlerts.js y su prueba, ReservationAlerts.jsx, AdminLayout.jsx, StayRequests.jsx, staffApi.js, admin.css, README.md.
+- **Cambio** · Con sesión de Recepción o Administración, el panel consulta cada 20 s las solicitudes pendientes (bot y web). Suena una vez por cada llegada y deja una franja con enlace, un contador en el menú y otro en el título de la pestaña hasta que se decidan. Llegadas recarga su lista cuando entra una solicitud.
+- **Límites** · El navegador no permite sonar hasta el primer clic: la franja lo indica y el aviso pendiente suena entonces. Requiere el panel abierto y la sesión vigente (ocho horas). En segundo plano el navegador puede espaciar la consulta a cerca de un minuto. Tres fallos seguidos muestran una advertencia.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check. Recorrido local en Edge con el gateway y PGlite: sonido bloqueado y desbloqueado, llegada del bot y de la web, sin repetición, autorización, móvil y caída del servicio. Se comprobó que el sonido se genera, no su volumen en parlantes.
+- **Publicación** · Solo código, sin migraciones ni cambios del bot.
+- **Reversión** · git revert del commit en main y push.
+
 ## 2026-12-12 · La web muestra lo registrado en Habitaciones
 
 - **Tarea y rama** · web-catalogo en claude/web-catalogo, sobre f0f064e. Pedido del dueño: Gestor web y Habitaciones deben coincidir.

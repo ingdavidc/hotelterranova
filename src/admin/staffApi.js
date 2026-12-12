@@ -6,6 +6,7 @@ export class StaffApiError extends Error {
 }
 
 export const sessionEvent = 'terranova:refresh-session';
+export const stayRequestsChanged = 'terranova:stay-requests-changed';
 
 export async function staffRequest(path, { method = 'GET', body, signal } = {}) {
   const response = await fetch('/api' + path, {
@@ -29,5 +30,7 @@ export async function staffRequest(path, { method = 'GET', body, signal } = {}) 
     }
     throw new StaffApiError(data?.error || 'El servicio de personal no está disponible.', response.status);
   }
+  // Al decidir una solicitud, el aviso del panel se actualiza sin esperar su próxima consulta.
+  if (path === '/stay-requests' && method === 'POST') window.dispatchEvent(new Event(stayRequestsChanged));
   return data;
 }
