@@ -233,6 +233,8 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       if (method !== 'POST') throw new HttpError(405, 'Método no permitido.');
       await authorizeBot(request, env);
       const { op, ...data } = await readBody(request);
+      // Solo propone: la reserva la crea Recepción al autorizarla.
+      if (op === 'propose') return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_proposals'));
       if (!BOT_OPS.includes(op)) throw badRequest('La operación del bot no es válida.');
       return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_bot'));
     }
@@ -346,6 +348,8 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         if (!INBOX_ACTIONS.includes(action)) throw badRequest('La operación de la bandeja no es válida.');
         return respond(200, await staffCall('terranova_conversations', action, data));
       }
+      case 'GET /api/bot-proposals':
+        return respond(200, await staffCall('terranova_proposals', 'list', {}));
       case 'GET /api/whatsapp-link':
         return respond(200, await staffCall('terranova_whatsapp', 'link', {}));
       case 'POST /api/whatsapp-link':

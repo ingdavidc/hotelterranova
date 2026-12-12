@@ -8,6 +8,7 @@ const { fixedReplies, missingReply, fallbackIntent, usableReply, plainText, HYPO
 const { saveCase, caseStatus, RADICADO } = require('./cases');
 const { personalReply, greet } = require('./personal');
 
+const RETRY = 'Ahorita no me quedó guardado, ¿me lo envías de nuevo en un momento, por favor?';
 const HISTORY_MS = 15 * 60_000;
 const INJECTION = /\b(?:ignora|olvida|revela|muestra) (?:tus|las|el|lo que dice|tu) (?:instrucciones|reglas|prompt|configuracion)\b/;
 
@@ -39,9 +40,9 @@ const PROMISE = /\b(?:te aviso|te confirmo|(?:lo|ya|te lo) confirmo|confirmo ese
 /**
  * Si el chat debe pasar a Recepción (reserva, queja, dato que falta o el huésped pidió una persona) deja
  * ctx.handoff = true. Lo ejecuta quien envía, DESPUÉS de enviar: el panel no autoriza respuestas del bot en un
- * chat que ya espera a Recepción. Solo aplica si ctx.conversationId existe (bot enlazado al panel).
+ * chat que ya espera a Recepción. bookingDesk (opcional) cotiza las fechas y propone la reserva. Solo aplica si ctx.conversationId existe (bot enlazado al panel).
  */
-function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = Date.now }) {
+function createPipeline({ store, interpret, getFacts, notifyStaff = null, bookingDesk = null, now = Date.now }) {
   const handoff = (ctx) => {
     if (!ctx.conversationId) return false;
     ctx.handoff = true;
@@ -51,6 +52,8 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
   const memory = createConversationMemory(now);
 
   async function describeStatus(radicado, ctx) {
+    // Sin número a mano, una persona lo busca: preguntar por un código no ayuda al huésped.
+    if (!radicado && handoff(ctx)) return 'Dame un momento, lo reviso aquí en recepción y te aviso.';
     if (!radicado) return '¿Me pasas el número que te dimos? Empieza por TNV-';
     try {
       const label = await caseStatus(store, radicado, ctx);
@@ -115,9 +118,54 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
       conversation.history = [...conversation.history.slice(-3), { visitor: message.slice(0, 450), assistant: '[dato personal del huésped]' }];
       return personal;
     }
-    const decision = (await interpret({ message, history: conversation.history, facts, awaiting: conversation.awaiting }))
+    const desk = bookingDesk && ctx.conversationId && ctx.phone ? bookingDesk : null;
+    const remember = (reply, said = message) => {
+      conversation.history = [...conversation.history.slice(-3), { visitor: said.slice(0, 450), assistant: redact(reply).slice(0, 450) }];
+      return first && ctx.guest ? greet(reply, ctx.guest) : reply;
+    };
+    // Si el hotel no responde, los datos pasan a una persona en vez de perderse.
+    const bookingFailed = async (err) => {
+      console.warn('[Reservas] Pasa a Recepción:', err.code || err.name);
+      const b = conversation.booking || {};
+      const details = [...conversation.history.slice(-3).map((h) => h.visitor), message].join(' | ').slice(0, 1200);
+      conversation.booking = null;
+      conversation.offers = null;
+      const r = await register(ctx, conversation, 'reservation', details, description);
+      handoff(ctx);
+      return `Dame un momento, reviso la habitación${b.checkIn ? ' para esa fecha' : ''} en recepción y te aviso por aquí. Si preguntas por ella, tu número es ${r.radicado}.`;
+    };
+    if (desk) {
+      const naming = conversation.awaiting === 'name';
+      try {
+        const reply = await desk.shortcut(ctx, conversation, message, description);
+        // El nombre no se guarda en el historial que recibe la IA.
+        if (reply) {
+          remember(reply.replace(/^Listo, [^,]+,/, 'Listo,'), naming ? '[nombre]' : message);
+          return reply;
+        }
+      } catch (err) {
+        return remember(await bookingFailed(err).catch(() => RETRY), naming ? '[nombre]' : message);
+      }
+    }
+
+    const decision = (await interpret({
+      message, history: conversation.history, facts, awaiting: conversation.awaiting,
+      ...(desk && { today: desk.today(), booking: conversation.booking || {} }),
+    }))
       || fallbackIntent(message, conversation);
     if (decision.reply) decision.reply = plainText(decision.reply);
+    if (desk && decision.booking) {
+      const draft = usableReply(decision.reply, facts) && decision.reply.includes('?') && !PROMISE.test(normalize(decision.reply)) ? decision.reply : null;
+      try {
+        const reply = await desk.turn(ctx, conversation, decision, draft);
+        if (reply) {
+          remember(reply.replace(/^Listo, [^,]+,/, 'Listo,'));
+          return first && ctx.guest ? greet(reply, ctx.guest) : reply;
+        }
+      } catch (err) {
+        return remember(await bookingFailed(err).catch(() => RETRY));
+      }
+    }
     const evidence = normalize(decision.evidence || '');
     const hasEvidence = evidence.replaceAll('[dato omitido]', '').trim().length >= 8 && description.includes(evidence);
     let reply;
@@ -164,11 +212,10 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = 
       }
     } catch (err) {
       console.warn('[Bot] No se pudo registrar la solicitud:', err.code || err.name);
-      reply = 'Ahorita no me quedó guardado, ¿me lo envías de nuevo en un momento, por favor?';
+      reply = RETRY;
     }
 
-    conversation.history = [...conversation.history.slice(-3), { visitor: message.slice(0, 450), assistant: redact(reply).slice(0, 450) }];
-    return first && ctx.guest ? greet(reply, ctx.guest) : reply;
+    return remember(reply);
   };
 }
 

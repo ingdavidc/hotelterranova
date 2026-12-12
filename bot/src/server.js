@@ -6,9 +6,10 @@ const helmet = require('helmet');
 const { config, validateConfig } = require('./config');
 const { createStore } = require('./store');
 const { createFactsReader } = require('./bot/facts');
-const { createLiveRooms } = require('./bot/live-rooms');
+const { createLiveRooms, createStayQuote } = require('./bot/live-rooms');
 const { createLiveAssistant } = require('./bot/live-assistant');
 const { createInterpreter } = require('./bot/ai');
+const { createBookingDesk } = require('./bot/booking');
 const { createAbuseGuard } = require('./bot/abuse');
 const { createPipeline } = require('./bot/pipeline');
 const { createOutbox } = require('./outbox');
@@ -29,7 +30,9 @@ let outbox = null;
 const notifyStaff = config.staffPhone ? (text) => outbox.enqueue({ target: config.staffPhone, message: text }) : null;
 const link = createHotelLink({ baseUrl: config.hotelSiteUrl, token: config.hotelBotToken });
 if (!link) console.warn('[Config] Sin HOTEL_BOT_TOKEN: las conversaciones no llegan a la Bandeja del panel del hotel.');
-const getReply = createPipeline({ store, interpret, getFacts, notifyStaff });
+const quote = createStayQuote({ baseUrl: config.hotelSiteUrl });
+const bookingDesk = link && quote ? createBookingDesk({ quote, propose: link.propose, timeZone: config.timeZone }) : null;
+const getReply = createPipeline({ store, interpret, getFacts, notifyStaff, bookingDesk });
 
 const bot = createWhatsAppBot({ config, store, abuse, getReply, link, onConnected: () => outbox.start() });
 outbox = createOutbox({

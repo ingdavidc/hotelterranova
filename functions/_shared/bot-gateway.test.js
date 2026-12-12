@@ -69,3 +69,15 @@ test('la bandeja y la conexión exigen sesión y mismo origen, y no aceptan la c
   assert.match(command.calls[0].address, /terranova_whatsapp$/);
   assert.equal(command.calls[0].p_op, 'command');
 });
+
+test('proponer reserva usa la clave del bot; verlas exige sesión', async () => {
+  const proposed = await call('/api/bot', { body: { op: 'propose', id: 4, guests: 2 }, headers: asBot() });
+  assert.match(proposed.calls[0].address, /\/rpc\/terranova_proposals$/);
+  assert.deepEqual([proposed.calls[0].p_op, proposed.calls[0].p_token, proposed.calls[0].p_data], ['propose', null, { id: 4, guests: 2 }]);
+  assert.equal((await call('/api/bot', { body: { op: 'propose' } })).status, 401);
+  assert.equal((await call('/api/bot', { body: { op: 'list' }, headers: asBot() })).status, 400);
+  assert.equal((await call('/api/bot-proposals', { method: 'GET', headers: asBot() })).status, 401);
+  const listed = await call('/api/bot-proposals', { method: 'GET', headers: { Cookie: COOKIE } });
+  assert.equal(listed.calls[0].p_op, 'list');
+  assert.match(listed.calls[0].p_token, /^[a-f0-9]{64}$/);
+});

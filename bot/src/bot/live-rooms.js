@@ -17,11 +17,11 @@ function hotelDate(timeZone, nowMs, days) {
   return date.toISOString().slice(0, 10);
 }
 
-function createLiveRooms({ baseUrl, timeZone = 'America/Bogota', fetchImpl = globalThis.fetch, now = Date.now }) {
+/** Consulta de cupo y tarifas para unas fechas: query(checkIn, checkOut, guests). */
+function createStayQuote({ baseUrl, fetchImpl = globalThis.fetch }) {
   if (!baseUrl) return null;
   const base = baseUrl.replace(/\/+$/, '');
-
-  async function query(checkIn, checkOut, guests) {
+  return async function query(checkIn, checkOut, guests) {
     const url = `${base}/api/public/availability?checkIn=${checkIn}&checkOut=${checkOut}&guests=${guests}`;
     const res = await fetchImpl(url, { method: 'GET', headers: { accept: 'application/json' }, signal: AbortSignal.timeout(TIMEOUT_MS) });
     if (!res.ok) throw Object.assign(new Error('HTTP ' + res.status), { code: 'HTTP_' + res.status });
@@ -29,7 +29,12 @@ function createLiveRooms({ baseUrl, timeZone = 'America/Bogota', fetchImpl = glo
     // Los datos de ejemplo nunca se muestran como reales.
     if (data.example !== false) throw Object.assign(new Error('Datos de ejemplo'), { code: 'EXAMPLE_MODE' });
     return data;
-  }
+  };
+}
+
+function createLiveRooms({ baseUrl, timeZone = 'America/Bogota', fetchImpl = globalThis.fetch, now = Date.now }) {
+  const query = createStayQuote({ baseUrl, fetchImpl });
+  if (!query) return null;
 
   /** Devuelve la lista de habitaciones o lanza error (el lector decide qué hacer). */
   return async function getLiveRooms() {
@@ -60,4 +65,4 @@ function createLiveRooms({ baseUrl, timeZone = 'America/Bogota', fetchImpl = glo
   };
 }
 
-module.exports = { createLiveRooms, hotelDate };
+module.exports = { createLiveRooms, createStayQuote, hotelDate };

@@ -5,7 +5,8 @@
  * - Si Recepción tomó el chat, el bot no responde; antes de enviar, el panel autoriza la respuesta.
  * - Latido cada pocos segundos: estado y QR de la conexión, órdenes de reinicio o cambio de número,
  *   y cola de respuestas escritas por Recepción.
- * Solo toca conversaciones y el estado de la conexión: nunca habitaciones, tarifas ni reservas.
+ * Solo toca conversaciones, el estado de la conexión y propuestas de reserva que una persona debe autorizar:
+ * nunca habitaciones, tarifas ni reservas.
  * Si el panel no responde, el bot sigue atendiendo (mejor responder que dejar al huésped sin respuesta).
  */
 const { randomUUID } = require('node:crypto');
@@ -119,6 +120,9 @@ function createHotelLink({ baseUrl, token, fetchImpl = globalThis.fetch, syncMs 
         return call('reply', data);
       }
     },
+
+    /** Deja una reserva lista para que Recepción la autorice. La misma requestId no la duplica. */
+    propose(data) { return call('propose', data); },
 
     /** Pide que Recepción atienda el chat (reserva, queja o el huésped pidió una persona). */
     escalate(id) { return call('escalate', { id }); },

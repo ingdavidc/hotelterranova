@@ -11,7 +11,7 @@ export default function StayRequests({ open, version }) {
   return (
     <section className="admin-panel">
       <SectionHeading icon={Globe} title="Solicitudes desde la web"
-        description="Aún no ocupan habitación. El sistema no avisa al huésped: contáctalo tú." />
+        description="Aún no ocupan habitación. Contacta tú al huésped, salvo en las que propuso el bot: esas le avisan por WhatsApp al decidir." />
       {resource.loading && !resource.data && <p role="status">Cargando solicitudes…</p>}
       {resource.error && <p className="text-red" role="alert">{resource.error}</p>}
       {resource.data?.requests.length === 0 && <EmptyState icon={Inbox} title="No hay solicitudes pendientes." />}
@@ -76,7 +76,7 @@ function Request({ item, open }) {
           title: 'Confirmar ' + item.reference + ' · Hab. ' + room.code, action: 'Confirmar reserva',
           success: 'Reserva confirmada y vinculada a la solicitud ' + item.reference + '.',
           intro: 'Total ' + money(room.total + extras) + (extras ? ' (incluye adicionales ' + money(extras) + ')' : '')
-            + '. No se cobra ni se envía ningún mensaje.',
+            + '. No se cobra nada.',
           body: () => ({ path: '/stay-requests', action: 'confirm', id: item.id, roomId: room.id, expectedNightlyRate: room.nightlyRate }),
         })}>Confirmar en Hab. {room.code} · {money(room.total + extras)}</button>
       ))}

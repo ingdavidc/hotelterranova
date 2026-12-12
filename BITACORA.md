@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-12 · El bot propone reservas y Recepción las autoriza
+
+- **Tarea y rama** · bot-reservas en claude/bot-reservas, sobre 945ccdf. Pedido del dueño.
+- **Archivos** · supabase/migrations/20261212130000_bot_proposals.sql y su prueba, functions/_shared/team-gateway.js, src/admin/BotProposals.jsx, Inbox.jsx y StayRequests.jsx, bot/src/bot/booking.js, pipeline.js, ai.js, live-rooms.js, bot/src/hotel-link.js, server.js y pruebas.
+- **Cambio** · El bot cotiza las fechas del huésped, ofrece con precio total, pide el nombre y crea una solicitud pendiente ligada al chat (terranova_proposals, operación propose con la clave del bot). La Bandeja muestra «Reservas por autorizar» con una habitación sugerida. Autorizar usa el request_confirm existente. Un disparador deja en cola el aviso al huésped en la misma transacción; el motivo de un rechazo no se envía.
+- **Límites** · No cobra ni pide anticipo. Una propuesta no aparta la habitación hasta que se autoriza. Cinco solicitudes por teléfono cada hora.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y bot: npm test. Recorrido local con el enlace real, PGlite y Edge: pregunta, oferta, nombre, autorización y aviso. La IA se simuló; falta probar con Gemini y WhatsApp reales.
+- **Publicación** · Primero la migración en el editor SQL de Supabase y después el código. Si el código sale antes, el bot pasa las reservas a Recepción como hasta ahora.
+- **Reversión** · git revert del commit. La migración es aditiva y puede quedarse.
+
 ## 2026-12-12 · El bot conversa con tono natural y pasa a Recepción lo que no sabe
 
 - **Tarea y rama** · bot-natural en claude/bot-natural, sobre 2ecdd38. Instrucciones redactadas por el dueño, con tres ajustes aceptados: dice la verdad si preguntan si es un bot, no afirma cupo y escala de verdad cuando falta un dato.

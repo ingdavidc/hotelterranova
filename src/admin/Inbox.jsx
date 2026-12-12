@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import { MessagesSquare } from 'lucide-react';
 import { staffRequest } from './staffApi.js';
+import BotProposals from './BotProposals.jsx';
 import { SectionHeading } from './ui.jsx';
 import './inbox.css';
 
@@ -39,7 +40,7 @@ const Chip = ({ conversation, userId }) => (
 
 // Consulta periódica en serie: lista, conversación abierta y estado del bot. Cambiar de conversación cancela la anterior.
 function useInbox(selected) {
-  const [state, setState] = useState({ list: null, detail: null, link: null, error: '', updatedAt: null });
+  const [state, setState] = useState({ list: null, detail: null, link: null, proposals: null, error: '', updatedAt: null });
   const [paused, setPaused] = useState(false);
   const [tick, setTick] = useState(0);
   const lastActivity = useRef(0);
@@ -74,13 +75,14 @@ function useInbox(selected) {
     };
     async function load() {
       try {
-        const [list, detail, link] = await Promise.all([
+        const [list, detail, link, proposals] = await Promise.all([
           staffRequest('/inbox', { signal }),
           selected ? staffRequest('/inbox?id=' + selected, { signal }) : null,
           staffRequest('/whatsapp-link', { signal }).catch(() => null),
+          staffRequest('/bot-proposals', { signal }).catch(() => null),
         ]);
         if (signal.aborted) return;
-        setState({ list, detail, link, error: '', updatedAt: new Date() });
+        setState({ list, detail, link, proposals, error: '', updatedAt: new Date() });
       } catch (failure) {
         if (signal.aborted) return;
         setState(current => ({ ...current, error: failure.message }));
@@ -110,7 +112,7 @@ export default function Inbox() {
   const [busy, setBusy] = useState(false);
   const [actionError, setActionError] = useState('');
   const attempt = useRef(null);
-  const { list, detail, link, error, updatedAt, paused, refresh } = useInbox(selected);
+  const { list, detail, link, proposals, error, updatedAt, paused, refresh } = useInbox(selected);
   const conversation = detail?.conversation;
   const mine = conversation?.status === 'human' && conversation.assigneeId === user.id;
   const waiting = list?.conversations.filter(item => item.status === 'waiting').length ?? 0;
@@ -153,6 +155,8 @@ export default function Inbox() {
   const offline = link && (!link.online || link.status !== 'connected');
 
   return (
+    <>
+    <BotProposals data={proposals} refresh={refresh} openChat={select} />
     <section className="admin-panel">
       <SectionHeading icon={MessagesSquare} title="Bandeja de WhatsApp"
         description="Mira en vivo lo que el asistente conversa. Toma un chat para que el bot se calle y responder tú; devuélvelo cuando termines.">
@@ -268,5 +272,6 @@ export default function Inbox() {
         </div>
       )}
     </section>
+    </>
   );
 }
