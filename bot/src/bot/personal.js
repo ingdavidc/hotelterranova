@@ -27,13 +27,13 @@ function personalReply(description, guest, facts = {}) {
   const name = firstName(guest.name);
   const lead = name ? name + ', ' : '';
   if (WIFI.test(description) && stay.wifiPin) {
-    return `${lead}la red Wi-Fi es *${stay.wifiNetwork || 'Terranova_Guest'}* y tu clave es *${stay.wifiPin}*.`;
+    return `${lead}la red es ${stay.wifiNetwork || 'Terranova_Guest'} y tu clave es ${stay.wifiPin}`;
   }
   if (MY_STAY.test(description)) {
     const day = formatDay(stay.checkOut);
     const until = facts.checkOut ? ` hasta las ${facts.checkOut}` : '';
-    return `${lead}estás en la habitación *${stay.room}*${stay.category ? ` (${stay.category})` : ''}.`
-      + (day ? ` Tu salida está prevista para el ${day}${until}`.replace(/\.?$/, '.') : '');
+    return `${lead}estás en la habitación ${stay.room}${stay.category ? ` (${stay.category})` : ''}.`
+      + (day ? ` Tu salida es el ${day}${until}`.replace(/\.?$/, '.') : '');
   }
   return null;
 }
@@ -43,8 +43,8 @@ function greet(reply, guest) {
   const name = firstName(guest?.name);
   if (!name || reply.includes(name)) return reply;
   const back = guest.stay ? '' : guest.previousStays > 0 ? ' Qué gusto tenerte de nuevo.' : '';
-  if (/^¡Hola!/.test(reply)) return reply.replace(/^¡Hola!/, `¡Hola, ${name}!${back}`);
-  return `Hola, ${name}.${back} ${reply}`;
+  const rest = reply.replace(/^¡?hola\b[!,.]*\s*/i, '');
+  return `¡Hola, ${name}!${back} ${rest.charAt(0).toUpperCase()}${rest.slice(1)}`.trim();
 }
 
 module.exports = { personalReply, greet, firstName };

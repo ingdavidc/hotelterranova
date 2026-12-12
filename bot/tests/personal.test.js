@@ -24,8 +24,8 @@ function setup() {
 
 test('alojado: recibe la clave Wi-Fi y su estadía, sin pasar por la IA', async () => {
   const { ask, seen } = setup();
-  assert.equal(await ask('¿cuál es la clave del wifi?', STAYING), 'Ana, la red Wi-Fi es *Terranova_Guest* y tu clave es *482913*.');
-  assert.match(await ask('¿hasta cuándo es mi reserva?', STAYING), /habitación \*F-7\* \(Ficticia doble\)\. Tu salida está prevista para el martes, 22 de diciembre hasta las 11:00 a\. m\.$/);
+  assert.equal(await ask('¿cuál es la clave del wifi?', STAYING), 'Ana, la red es Terranova_Guest y tu clave es 482913');
+  assert.match(await ask('¿hasta cuándo es mi reserva?', STAYING), /habitación F-7 \(Ficticia doble\)\. Tu salida es el martes, 22 de diciembre hasta las 11:00 a\. m\.$/);
   assert.equal(seen.length, 0, 'ningún dato personal llega a la IA');
 });
 
@@ -47,5 +47,5 @@ test('quien ya se hospedó y no está alojado: saludo de bienvenida de nuevo, si
 test('un número desconocido recibe la atención general', async () => {
   const { ask } = setup();
   assert.doesNotMatch(await ask('¿cuál es la clave del wifi?', null), /clave es|482913/);
-  assert.match(await ask('hola', null, 'k2'), /^¡Hola! Bienvenido/);
+  assert.match(await ask('hola', null, 'k2'), /^¡Hola! Te escribes con/);
 });

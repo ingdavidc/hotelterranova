@@ -12,6 +12,7 @@ const {
 const { normalize } = require('../bot/text');
 const { senderKey } = require('../bot/abuse');
 const { restoreSession, clearSession, createBackupScheduler } = require('./session-backup');
+const { withTyping } = require('./typing');
 const { STABLE_CONNECTION_MS, resolveWaVersion, createRetryPolicy } = require('./connection');
 
 function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConnected = () => {} }) {
@@ -169,11 +170,18 @@ function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConn
               const conversation = await recordInbound({ chatKey: remoteJid, phone, name: msg.pushName, text, externalId: id });
               // Recepción atiende este chat (o ya se procesó este mensaje): el bot no responde.
               if (conversation && (conversation.duplicate || conversation.status !== 'bot')) return;
-              const reply = await getReply({
+              const ctx = {
                 id, key, jid: remoteJid, phone, text, name: msg.pushName, conversationId: conversation?.id, guest: conversation?.guest || null,
-              });
-              if (conversation && !await mayReply(conversation, reply)) return;
-              if (!abuse.isPaused(key) && sock === current) await current.sendMessage(remoteJid, { text: reply }, { quoted: msg });
+              };
+              const reply = await withTyping(current, remoteJid, () => getReply(ctx));
+              try {
+                // Se pide permiso después de la pausa: si Recepción tomó el chat mientras tanto, el bot calla.
+                if (conversation && !await mayReply(conversation, reply)) return;
+                if (!abuse.isPaused(key) && sock === current) await current.sendMessage(remoteJid, { text: reply });
+              } finally {
+                // Recepción recibe el chat aunque el envío falle.
+                if (ctx.handoff) await handToStaff(conversation.id);
+              }
             });
           } catch (err) {
             console.error('[WhatsApp] Mensaje no atendido:', err.code || err.name);
@@ -193,6 +201,15 @@ function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConn
     try { return await link.inbound(message); } catch (err) {
       console.warn('[Panel] Mensaje no registrado en la bandeja:', err.code || err.name);
       return null;
+    }
+  }
+
+  async function handToStaff(id) {
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try { await link.escalate(id); return; } catch (err) {
+        console.warn('[Panel] No se pudo pasar el chat a Recepción:', err.code || err.name);
+        if (attempt < 3) await new Promise((resolve) => setTimeout(resolve, attempt * 2000));
+      }
     }
   }
 

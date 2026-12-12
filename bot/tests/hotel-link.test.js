@@ -139,17 +139,17 @@ test('registra el mensaje del huésped acotado y autoriza la respuesta con la mi
 });
 
 test('el bot pide a Recepción al registrar una reserva o si el huésped pide una persona', async () => {
-  const handed = [];
   const facts = { name: 'Hotel Terranova', receptionPhone: '312 403 6909' };
   const getReply = createPipeline({
-    store: createMemoryStore(), interpret: async () => null, getFacts: async () => facts, onHandoff: async (id) => handed.push(id),
+    store: createMemoryStore(), interpret: async () => null, getFacts: async () => facts,
   });
   const ctx = (text, extra = {}) => ({ id: 'm' + Math.random(), key: 'k1', jid: '573009998877@s.whatsapp.net', phone: '573009998877', name: 'Ana', text, conversationId: 5, ...extra });
-  assert.match(await getReply(ctx('quiero hablar con un asesor')), /le aviso a Recepción/);
-  assert.doesNotMatch(await getReply(ctx('necesito una habitación para una persona')), /le aviso/);
-  await getReply(ctx('quiero reservar del 20 al 22 de diciembre para 2 personas'));
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(handed, [5, 5]);
+  const ask = async (text) => { const c = ctx(text); const reply = await getReply(c); return { reply, handoff: c.handoff === true }; };
+  const person = await ask('quiero hablar con un asesor');
+  assert.match(person.reply, /le aviso a un compañero de recepción/);
+  assert.equal(person.handoff, true);
+  assert.doesNotMatch((await ask('necesito una habitación para una persona')).reply, /compañero/);
+  assert.equal((await ask('quiero reservar del 20 al 22 de diciembre para 2 personas')).handoff, true);
   // Sin panel enlazado, remite al teléfono de recepción.
   const alone = createPipeline({ store: createMemoryStore(), interpret: async () => null, getFacts: async () => facts });
   assert.match(await alone(ctx('quiero hablar con un humano', { conversationId: undefined })), /312 403 6909/);

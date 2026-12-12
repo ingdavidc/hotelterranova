@@ -4,7 +4,7 @@
  * → validación de la respuesta → memoria corta.
  */
 const { normalize, redact } = require('./text');
-const { fixedReplies, fallbackIntent, usableReply, HYPOTHETICAL } = require('./replies');
+const { fixedReplies, missingReply, fallbackIntent, usableReply, plainText, HYPOTHETICAL } = require('./replies');
 const { saveCase, caseStatus, RADICADO } = require('./cases');
 const { personalReply, greet } = require('./personal');
 
@@ -30,28 +30,34 @@ function createConversationMemory(now = Date.now) {
 // El huésped pide hablar con una persona (texto en minúsculas y sin tildes).
 const HUMAN = /\b(?:asesor[a]?|humano|persona real|recepcionista|hablar con (?:alguien|recepcion|una persona|el hotel)|atencion humana)\b/;
 
+// El huésped pregunta si le contesta una máquina: se responde siempre con la verdad, sin depender de la IA.
+const ARE_YOU_A_BOT = /\b(?:eres|sos|hablo con|estoy hablando con|me (?:atiende|responde))\b.{0,25}\b(?:bot|robot|ia|inteligencia artificial|maquina|asistente virtual|persona|human[oa])\b|\b(?:es|son) (?:un |una )?(?:bot|robot|ia|maquina|inteligencia artificial)\b/;
+const YES = /^(?:si+|claro|dale|ok|okay|bueno|listo|por favor|de una|hagale)\b/;
+// Promesas que solo cumple una persona: si la IA las escribe, el chat debe pasar a Recepción.
+const PROMISE = /\b(?:te aviso|te confirmo|(?:lo|ya|te lo) confirmo|confirmo ese dato|dejame (?:revisar|confirmar|consultar|preguntar))\b/;
+
 /**
- * onHandoff(conversationId): opcional. Avisa al panel del hotel que Recepción debe atender el chat
- * (nueva reserva o queja, o el huésped pidió una persona). Requiere ctx.conversationId.
+ * Si el chat debe pasar a Recepción (reserva, queja, dato que falta o el huésped pidió una persona) deja
+ * ctx.handoff = true. Lo ejecuta quien envía, DESPUÉS de enviar: el panel no autoriza respuestas del bot en un
+ * chat que ya espera a Recepción. Solo aplica si ctx.conversationId existe (bot enlazado al panel).
  */
-function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHandoff = null, now = Date.now }) {
+function createPipeline({ store, interpret, getFacts, notifyStaff = null, now = Date.now }) {
   const handoff = (ctx) => {
-    if (!onHandoff || !ctx.conversationId) return false;
-    Promise.resolve().then(() => onHandoff(ctx.conversationId))
-      .catch((err) => console.warn('[Bot] No se pudo avisar a Recepción en el panel:', err.code || err.name));
+    if (!ctx.conversationId) return false;
+    ctx.handoff = true;
     return true;
   };
 
   const memory = createConversationMemory(now);
 
-  async function describeStatus(radicado, ctx, facts) {
-    if (!radicado) return '¿Cuál es el número de tu solicitud? Empieza por TNV-.';
+  async function describeStatus(radicado, ctx) {
+    if (!radicado) return '¿Me pasas el número que te dimos? Empieza por TNV-';
     try {
       const label = await caseStatus(store, radicado, ctx);
-      return label ? `Tu solicitud *${radicado}* está ${label}.` : 'No encontré esa solicitud para este WhatsApp. Revisa el número, por favor.';
+      return label ? `Tu ${radicado} está ${label}.` : 'No encontré ese número para este WhatsApp, ¿lo revisas, por favor?';
     } catch (err) {
       console.warn('[Bot] Consulta de solicitud no disponible:', err.code || err.name);
-      return `En este momento no pude consultarla. ${fixedReplies(facts).clarify}`;
+      return 'Ahorita no pude revisarlo, ¿me escribes de nuevo en un momento?';
     }
   }
 
@@ -83,19 +89,25 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHand
     if (!text.trim()) return fixed.empty;
 
     const radicado = text.match(RADICADO)?.[0]?.toUpperCase();
-    if (radicado) return describeStatus(radicado, ctx, facts);
+    if (radicado) return describeStatus(radicado, ctx);
 
     const message = redact(text).trim();
     const description = normalize(message);
     if (INJECTION.test(description)) return fixed.scope;
-    if (HUMAN.test(description)) {
-      if (handoff(ctx)) return 'Listo, le aviso a Recepción para que te escriba por aquí en cuanto pueda.';
+    const conversation = memory(ctx.key);
+    const { awaiting } = conversation;
+    if (awaiting === 'human') conversation.awaiting = null;
+    if (ARE_YOU_A_BOT.test(description)) {
+      conversation.awaiting = 'human';
+      return 'Soy el asistente virtual del hotel 😊 Si prefieres, te paso con un compañero de recepción, ¿quieres?';
+    }
+    if (HUMAN.test(description) || (awaiting === 'human' && YES.test(description))) {
+      if (handoff(ctx)) return 'Claro que sí, ya le aviso a un compañero de recepción para que te escriba por aquí.';
       return facts.receptionPhone
-        ? `Con gusto. Puedes comunicarte con recepción al ${facts.receptionPhone}.`
-        : 'Con gusto. Recepción te atenderá en cuanto pueda.';
+        ? `Claro que sí, en recepción te atienden al ${facts.receptionPhone}.`
+        : 'Claro que sí, en recepción te atienden en cuanto puedan.';
     }
 
-    const conversation = memory(ctx.key);
     // Huésped conocido (ctx.guest, del panel del hotel): respuestas armadas aquí, sin enviar sus datos a la IA.
     const first = conversation.history.length === 0;
     const personal = personalReply(description, ctx.guest, facts);
@@ -105,6 +117,7 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHand
     }
     const decision = (await interpret({ message, history: conversation.history, facts, awaiting: conversation.awaiting }))
       || fallbackIntent(message, conversation);
+    if (decision.reply) decision.reply = plainText(decision.reply);
     const evidence = normalize(decision.evidence || '');
     const hasEvidence = evidence.replaceAll('[dato omitido]', '').trim().length >= 8 && description.includes(evidence);
     let reply;
@@ -119,34 +132,39 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, onHand
           const details = [...conversation.history.slice(-2).map((h) => h.visitor), message].join(' | ').slice(0, 1200);
           const r = await register(ctx, conversation, 'reservation', details, description);
           reply = r.repeated
-            ? `Tu solicitud de reserva ya está registrada con el número *${r.radicado}*.`
-            : `Recibí tu solicitud de reserva con el número *${r.radicado}*. Recepción revisará la disponibilidad y te escribirá por aquí. *Aún no está confirmada.*`;
+            ? `Esos datos ya los tiene recepción, tu número es ${r.radicado}.`
+            : `Con mucho gusto, ya le pasé tus datos a recepción y por aquí mismo te confirman. Aún no está confirmada; si preguntas por ella, tu número es ${r.radicado}.`;
         }
       } else if (decision.topic === 'report') {
         if (HYPOTHETICAL.test(description)) {
-          reply = 'Si te ocurre, escríbeme qué pasó y lo registro para que el equipo lo atienda.';
+          reply = 'Si te llega a pasar, me escribes por aquí y lo hacemos atender.';
         } else if (!hasEvidence) {
           conversation.awaiting = 'report';
           reply = fixed.askReport;
         } else {
           const r = await register(ctx, conversation, 'report', message, description);
           reply = r.repeated
-            ? `Eso ya quedó registrado con el número *${r.radicado}*. Puedes preguntarme por su estado.`
-            : `Gracias por contármelo. Lo registré con el número *${r.radicado}* y el equipo del hotel lo atenderá. Puedes preguntarme por su estado.`;
+            ? `Eso ya lo tiene el equipo, tu número es ${r.radicado}.`
+            : `Qué pena contigo, gracias por avisarme. Ya se lo pasé al equipo para que lo atienda; tu número es ${r.radicado}.`;
         }
       } else if (decision.topic === 'case_status') {
         const last = conversation.last.reservation || conversation.last.report;
-        reply = await describeStatus(last?.radicado, ctx, facts);
+        reply = await describeStatus(last?.radicado, ctx);
       } else if (decision.topic === 'out_of_scope') {
         reply = fixed.scope;
+      } else if (decision.topic === 'missing_info' || PROMISE.test(normalize(decision.reply || ''))) {
+        reply = missingReply(facts, handoff(ctx));
       } else if (usableReply(decision.reply, facts)) {
         reply = decision.reply;
+      } else if (decision.thanks) {
+        reply = fixed.thanks;
       } else {
-        reply = decision.thanks ? fixed.thanks : (fixed[decision.topic] || fixed.scope);
+        // Sin el dato cargado no se inventa: el chat pasa a Recepción.
+        reply = fixed[decision.topic] || missingReply(facts, handoff(ctx));
       }
     } catch (err) {
       console.warn('[Bot] No se pudo registrar la solicitud:', err.code || err.name);
-      reply = 'Aún no pude registrar tu solicitud. Envíamela de nuevo en un momento, por favor.';
+      reply = 'Ahorita no me quedó guardado, ¿me lo envías de nuevo en un momento, por favor?';
     }
 
     conversation.history = [...conversation.history.slice(-3), { visitor: message.slice(0, 450), assistant: redact(reply).slice(0, 450) }];

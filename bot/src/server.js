@@ -29,7 +29,7 @@ let outbox = null;
 const notifyStaff = config.staffPhone ? (text) => outbox.enqueue({ target: config.staffPhone, message: text }) : null;
 const link = createHotelLink({ baseUrl: config.hotelSiteUrl, token: config.hotelBotToken });
 if (!link) console.warn('[Config] Sin HOTEL_BOT_TOKEN: las conversaciones no llegan a la Bandeja del panel del hotel.');
-const getReply = createPipeline({ store, interpret, getFacts, notifyStaff, onHandoff: link && ((id) => link.escalate(id)) });
+const getReply = createPipeline({ store, interpret, getFacts, notifyStaff });
 
 const bot = createWhatsAppBot({ config, store, abuse, getReply, link, onConnected: () => outbox.start() });
 outbox = createOutbox({

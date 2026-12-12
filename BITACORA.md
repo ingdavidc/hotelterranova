@@ -1,5 +1,14 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-12 · El bot conversa con tono natural y pasa a Recepción lo que no sabe
+
+- **Tarea y rama** · bot-natural en claude/bot-natural, sobre 2ecdd38. Instrucciones redactadas por el dueño, con tres ajustes aceptados: dice la verdad si preguntan si es un bot, no afirma cupo y escala de verdad cuando falta un dato.
+- **Archivos** · bot/src/bot (ai, pipeline, replies, personal), bot/src/whatsapp (bot, typing), bot/src/server.js, bot/tests y bot/README.md.
+- **Cambio** · Nuevas instrucciones y respuestas fijas sin negritas. Tema missing_info. Pausa con «escribiendo…». Se rechazan borradores de la IA que nieguen ser un bot o afirmen disponibilidad, y una promesa de «te aviso» siempre deja el chat en espera de Recepción.
+- **Corrección** · El aviso a Recepción salía antes de enviar la respuesta. El panel cambiaba la revisión y podía bloquear ese mensaje, así que el huésped podía quedarse sin la confirmación de su solicitud. Ahora se avisa después de enviar, con tres intentos.
+- **Pruebas** · bot: npm test. Raíz: npm test y npm run lint. git diff --check. Sin verificar con un WhatsApp vinculado ni con Gemini real.
+- **Reversión** · git revert del commit en main y push; Render vuelve a desplegar.
+
 
 ## 2026-12-11 · «Reiniciar conexión» fallaba en producción
 
