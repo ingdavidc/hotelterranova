@@ -1,11 +1,13 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
 import { useSiteContent } from '../context/SiteContentContext.js';
 import { Plus, Trash2, Save, Type, BedDouble, Star, Image as ImageIcon, Info } from 'lucide-react';
 import { serviceIcons } from '../serviceIcons';
 import { EmptyState, SectionHeading } from './ui.jsx';
+import { isRoomService, orphanRooms, roomCards, roomServices } from '../siteCatalog.js';
 
 function PublishBar() {
-  const { published, dirty, publish, reload } = useSiteContent();
+  const { published, dirty, publish, reload, refreshCatalog } = useSiteContent();
   const [status, setStatus] = useState({ busy: false, notice: '', error: '' });
 
   const save = async () => {
@@ -40,9 +42,18 @@ function PublishBar() {
         <button type="button" className="admin-btn" disabled={status.busy} onClick={() => {
           setStatus({ busy: false, notice: '', error: '' });
           reload();
+          refreshCatalog();
         }}>{dirty ? 'Descartar y recargar' : 'Recargar'}</button>
       </div>
     </div>
+  );
+}
+
+function CatalogStatus({ catalog }) {
+  if (catalog.state === 'loading') return <p role="status">Cargando Habitaciones…</p>;
+  if (catalog.state === 'error') return <p className="text-red" role="alert">No se pudieron cargar los datos de Habitaciones. Usa «Recargar».</p>;
+  return catalog.rooms.length === 0 && (
+    <EmptyState icon={BedDouble} title="No hay habitaciones en servicio">Regístralas en Habitaciones y aparecerán aquí y en la web.</EmptyState>
   );
 }
 
@@ -58,8 +69,17 @@ export default function SiteManager() {
     heroContent, setHeroContent,
     aboutContent, setAboutContent,
     publicRooms, addPublicRoom, updatePublicRoom, deletePublicRoom,
-    services, addService, updateService, deleteService
+    services, addService, updateService, deleteService,
+    catalog, refreshCatalog
   } = useSiteContent();
+
+  // Al volver desde Habitaciones se consulta de nuevo lo que quedó registrado.
+  useEffect(() => { refreshCatalog(); }, [refreshCatalog]);
+
+  // La categoría es el vínculo: la primera edición crea sus textos con ese nombre.
+  const editRoom = (room, change) => (room.content
+    ? updatePublicRoom(room.content.id, change)
+    : addPublicRoom({ title: room.title, price: '', description: '', images: [], isPopular: false, ...change }));
 
   const [activeTab, setActiveTab] = useState('general');
 
@@ -133,67 +153,57 @@ export default function SiteManager() {
 
         {activeTab === 'rooms' && (
           <section className="admin-panel">
-            <SectionHeading icon={BedDouble} title="Habitaciones Mostradas en la Web">
-              <button type="button" className="admin-btn admin-btn-primary" onClick={() => addPublicRoom({title: 'Nueva Habitación', price: '$0', description: '', images: ['', '', ''], isPopular: false})}><Plus size={16} aria-hidden="true" /> Añadir Habitación</button>
+            <SectionHeading icon={BedDouble} title="Habitaciones Mostradas en la Web"
+              description="La web muestra las categorías que están en servicio, con su capacidad, tarifa y servicios. Aquí agregas descripción y fotos.">
+              <Link className="admin-btn" to="/admin/rooms"><BedDouble size={16} aria-hidden="true" /> Ir a Habitaciones</Link>
             </SectionHeading>
-            {publicRooms.length === 0 && (
-              <EmptyState icon={BedDouble} title="No hay habitaciones en la web">Usa «Añadir Habitación» para crear la primera tarjeta.</EmptyState>
-            )}
+            <CatalogStatus catalog={catalog} />
             <div className="editor-list">
-              {publicRooms.map(room => (
+              {roomCards(catalog.rooms, publicRooms).map(room => (
                 <article key={room.id} className="editor-card">
                   <div className="card-top">
-                    <h3>{room.title || 'Habitación sin nombre'}</h3>
+                    <h3>{room.title}</h3>
                     {room.isPopular && <span className="tag is-warn">Más Popular</span>}
                   </div>
-                  <div className="form-group">
-                    <label htmlFor={`web-room-title-${room.id}`}>Nombre de la Habitación</label>
-                    <input id={`web-room-title-${room.id}`} type="text" className="admin-input" value={room.title} onChange={(e) => updatePublicRoom(room.id, {title: e.target.value})} />
-                  </div>
+                  <p><strong>{room.price}</strong>{room.capacity && (room.capacity === 1 ? ' · 1 huésped' : ' · hasta ' + room.capacity + ' huéspedes')}</p>
+                  <ul className="catalog-facts">
+                    {room.services.map(service => <li key={service.id}><strong>{service.title}.</strong> {service.description}</li>)}
+                  </ul>
+                  {room.unpriced.length > 0 && (
+                    <p className="mode-note" role="note">Hay habitaciones de esta categoría sin precio de {room.unpriced.join(' ni ').toLowerCase()}. Complétalo en Habitaciones.</p>
+                  )}
                   <div className="form-group">
                     <label htmlFor={`web-room-description-${room.id}`}>Descripción</label>
-                    <textarea id={`web-room-description-${room.id}`} className="admin-input" rows="2" value={room.description} onChange={(e) => updatePublicRoom(room.id, {description: e.target.value})}></textarea>
+                    <textarea id={`web-room-description-${room.id}`} className="admin-input" rows="2" maxLength={500} value={room.description} onChange={(e) => editRoom(room, {description: e.target.value})}></textarea>
                   </div>
                   <div className="gallery-box">
                     <div className="card-top items-center">
-                      <h4>Galería de Imágenes (Mínimo 3)</h4>
-                      <button type="button" className="admin-btn" onClick={() => {
-                        const newImages = [...(room.images || [])];
-                        newImages.push('');
-                        updatePublicRoom(room.id, {images: newImages});
-                      }}><Plus size={14} aria-hidden="true" /> Añadir otra foto</button>
+                      <h4>Galería de Imágenes</h4>
+                      <button type="button" className="admin-btn" disabled={room.images.length >= 8}
+                        onClick={() => editRoom(room, {images: [...room.images, '']})}><Plus size={14} aria-hidden="true" /> Añadir foto</button>
                     </div>
-                    {room.images && room.images.map((img, idx) => (
+                    {room.images.length === 0 && <p className="text-gray">Sin fotos propias: la web muestra la fachada del hotel.</p>}
+                    {room.images.map((img, idx) => (
                       <div key={idx} className="gallery-row">
-                        <input
-                          type="text"
-                          className="admin-input"
-                          aria-label={`Imagen ${idx + 1} de ${room.title}`}
-                          placeholder="Ruta de la imagen (Ej. /gallery-1.jpeg)"
-                          value={img}
-                          onChange={(e) => {
-                            const newImages = [...room.images];
-                            newImages[idx] = e.target.value;
-                            updatePublicRoom(room.id, {images: newImages});
-                          }}
-                        />
-                        {room.images.length > 3 && (
-                          <button type="button" className="icon-btn" aria-label={`Quitar imagen ${idx + 1} de ${room.title}`} onClick={() => {
-                            const newImages = room.images.filter((_, i) => i !== idx);
-                            updatePublicRoom(room.id, {images: newImages});
-                          }}><Trash2 size={18} aria-hidden="true" /></button>
-                        )}
+                        <input type="text" className="admin-input" aria-label={`Imagen ${idx + 1} de ${room.title}`}
+                          placeholder="Ruta de la imagen (Ej. /gallery-1.jpeg)" value={img}
+                          onChange={(e) => editRoom(room, {images: room.images.map((old, i) => (i === idx ? e.target.value : old))})} />
+                        <button type="button" className="icon-btn" aria-label={`Quitar imagen ${idx + 1} de ${room.title}`}
+                          onClick={() => editRoom(room, {images: room.images.filter((_, i) => i !== idx)})}><Trash2 size={18} aria-hidden="true" /></button>
                       </div>
                     ))}
                   </div>
-
-                  <div className="card-top items-center">
-                    <label className="check-line">
-                      <input type="checkbox" checked={room.isPopular} onChange={(e) => updatePublicRoom(room.id, {isPopular: e.target.checked})} />
-                      Destacar (Más Popular)
-                    </label>
-                    <button type="button" className="admin-btn admin-btn-remove" onClick={() => deletePublicRoom(room.id)}><Trash2 size={16} aria-hidden="true" /> Eliminar</button>
-                  </div>
+                  <label className="check-line">
+                    <input type="checkbox" checked={room.isPopular} onChange={(e) => editRoom(room, {isPopular: e.target.checked})} />
+                    Destacar (Más Popular)
+                  </label>
+                </article>
+              ))}
+              {catalog.state === 'ready' && orphanRooms(catalog.rooms, publicRooms).map(room => (
+                <article key={room.id} className="editor-card">
+                  <h3>{room.title}</h3>
+                  <p className="text-gray">No se muestra en la web: ninguna habitación en servicio tiene esta categoría.</p>
+                  <button type="button" className="admin-btn admin-btn-remove" onClick={() => deletePublicRoom(room.id)}><Trash2 size={16} aria-hidden="true" /> Eliminar textos y fotos</button>
                 </article>
               ))}
             </div>
@@ -202,7 +212,26 @@ export default function SiteManager() {
 
         {activeTab === 'services' && (
           <section className="admin-panel">
-            <SectionHeading icon={Star} title="Servicios y Comodidades">
+            <SectionHeading icon={BedDouble} title="Servicios de las habitaciones"
+              description="Salen de Habitaciones con el precio vigente. Para cambiarlos, edita la habitación.">
+              <Link className="admin-btn" to="/admin/rooms"><BedDouble size={16} aria-hidden="true" /> Ir a Habitaciones</Link>
+            </SectionHeading>
+            <CatalogStatus catalog={catalog} />
+            <div className="editor-list">
+              {roomServices(catalog.rooms).map(service => (
+                <article key={service.id} className="editor-card">
+                  <h3>{service.title}</h3>
+                  <p>{service.description}</p>
+                </article>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {activeTab === 'services' && (
+          <section className="admin-panel">
+            <SectionHeading icon={Star} title="Servicios generales del hotel"
+              description="Los que no dependen de una habitación: Wi-Fi, parqueadero, zonas comunes.">
               <button type="button" className="admin-btn admin-btn-primary" onClick={() => addService({title: 'Nuevo Servicio', description: '', icon: 'Star'})}><Plus size={16} aria-hidden="true" /> Añadir Servicio</button>
             </SectionHeading>
             {services.length === 0 && (
@@ -214,6 +243,9 @@ export default function SiteManager() {
                   <div className="card-top">
                     <h3>{service.title || 'Servicio sin título'}</h3>
                   </div>
+                  {isRoomService(service.title) && (
+                    <p className="mode-note" role="note">Este servicio ya sale de Habitaciones con su precio. Esta tarjeta no se muestra en la web.</p>
+                  )}
                   <div className="form-group">
                     <label htmlFor={`service-title-${service.id}`}>Título del Servicio</label>
                     <input id={`service-title-${service.id}`} type="text" className="admin-input" value={service.title} onChange={(e) => updateService(service.id, {title: e.target.value})} />

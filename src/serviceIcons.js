@@ -1,8 +1,11 @@
-import { Accessibility, BedDouble, Car, Coffee, Dumbbell, MapPin, PawPrint, Shirt, Star, Utensils, Waves, Wifi, Wind } from 'lucide-react';
+import { Accessibility, Bath, BedDouble, Car, Coffee, Dumbbell, Fan, MapPin, PawPrint, Shirt, Star, Sun, Utensils, Waves, Wifi, Wind } from 'lucide-react';
 
 export const serviceIcons = {
   Star: { label: 'Estrella', icon: Star },
   Wind: { label: 'Aire acondicionado', icon: Wind },
+  Fan: { label: 'Ventilador', icon: Fan },
+  Bath: { label: 'Jacuzzi', icon: Bath },
+  Sun: { label: 'Terraza', icon: Sun },
   Wifi: { label: 'Wi-Fi', icon: Wifi },
   Car: { label: 'Parqueadero', icon: Car },
   Coffee: { label: 'Cafetería', icon: Coffee },

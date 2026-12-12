@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { SiteContentContext } from './SiteContentContext.js';
 import { staffRequest } from '../admin/staffApi.js';
 import { validateSiteContent } from '../siteContentSchema.js';
+import { isRoomService, siteContact } from '../siteCatalog.js';
 
 export const SiteContentProvider = ({ children }) => {
   const [heroContent, setHeroContent] = useState({
@@ -20,51 +21,27 @@ export const SiteContentProvider = ({ children }) => {
     buttonText: 'Conoce nuestra historia'
   });
 
-  const [publicRooms, setPublicRooms] = useState([
-    {
-      id: 'room-1',
-      title: 'Habitación Estándar',
-      price: 'Desde $120.000 COP',
-      description: 'Perfecta para el viajero de negocios. Equipada con cama doble, escritorio de trabajo y aire acondicionado silencioso.',
-      images: [
-        'https://images.unsplash.com/photo-1590490360182-c33d57733427?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1582719478250-c89d145108c5?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'
-      ],
-      isPopular: false
-    },
-    {
-      id: 'room-2',
-      title: 'Doble Superior',
-      price: 'Desde $180.000 COP',
-      description: 'Amplitud y confort para parejas o compañeros. Dos camas semi-dobles, zona de estar y vistas a la ciudad.',
-      images: [
-        'https://images.unsplash.com/photo-1566665797739-1674de7a421a?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1598928506311-c55dd1b62600?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1513694203232-719a280e022f?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'
-      ],
-      isPopular: true
-    },
-    {
-      id: 'room-3',
-      title: 'Suite Terranova',
-      price: 'Desde $280.000 COP',
-      description: 'La experiencia definitiva. Cama King size, sala de estar independiente, minibar premium y balcón privado.',
-      images: [
-        'https://images.unsplash.com/photo-1578683010236-d716f9a3f461?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1505693314120-0d443867891c?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80', 
-        'https://images.unsplash.com/photo-1584132967334-10e028bd69f7?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80'
-      ],
-      isPopular: false
-    }
+  // Descripción, fotos y destacado por categoría. Nombre, tarifa y servicios salen de Habitaciones.
+  const [publicRooms, setPublicRooms] = useState([]);
+
+  // Solo servicios generales del hotel. Aire, jacuzzi, ventilador y desayuno salen de Habitaciones.
+  const [services, setServices] = useState([
+    { id: 'srv-wifi', title: 'Wi-Fi de Alta Velocidad', description: 'Conexión inalámbrica durante tu estadía.', icon: 'Wifi' },
+    { id: 'srv-parking', title: 'Parqueadero', description: 'Espacio para tu vehículo mientras te hospedas.', icon: 'Car' },
+    { id: 'srv-terrace', title: 'Terraza', description: 'Un espacio al aire libre para descansar.', icon: 'Sun' }
   ]);
 
-  const [services, setServices] = useState([
-    { id: 'srv-1', title: 'Aire Acondicionado', description: 'Consulta la disponibilidad y el valor del aire acondicionado para tu habitación.', icon: 'Wind' },
-    { id: 'srv-2', title: 'Wi-Fi de Alta Velocidad', description: 'Conexión estable por fibra óptica gratuita.', icon: 'Wifi' },
-    { id: 'srv-3', title: 'Parqueadero Privado', description: 'Vigilancia 24/7 exclusiva para nuestros huéspedes.', icon: 'Car' },
-    { id: 'srv-4', title: 'Desayuno opcional', description: 'Opciones típicas llaneras y continentales. Disponibilidad y valor al consultar tus fechas.', icon: 'Coffee' }
-  ]);
+  // Catálogo real y contacto. Si no cargan, la web lo dice: no hay datos de muestra que los sustituyan.
+  const [catalog, setCatalog] = useState({ state: 'loading', rooms: [] });
+  const [contact, setContact] = useState(() => siteContact());
+  const refreshCatalog = useCallback(async () => {
+    const [rooms, assistant] = await Promise.allSettled([
+      staffRequest('/public/catalog'), staffRequest('/public/assistant'),
+    ]);
+    setCatalog(rooms.status === 'fulfilled' && Array.isArray(rooms.value.rooms)
+      ? { state: 'ready', rooms: rooms.value.rooms } : { state: 'error', rooms: [] });
+    if (assistant.status === 'fulfilled') setContact(siteContact(assistant.value.settings));
+  }, []);
 
   // Publicación: `published` guarda la versión del servidor sobre la que se está editando.
   const [published, setPublished] = useState({ state: 'loading', version: 0, mode: null, error: '' });
@@ -99,11 +76,17 @@ export const SiteContentProvider = ({ children }) => {
 
   /** Guardado explícito. El servidor rechaza si otra sesión publicó antes. */
   const publish = async () => {
-    const content = validateSiteContent({ heroContent, aboutContent, publicRooms, services });
+    const content = validateSiteContent({
+      heroContent, aboutContent,
+      // Sin precio propio ni filas de foto vacías: la tarifa es siempre la de Habitaciones.
+      publicRooms: publicRooms.map(room => ({ ...room, price: '', images: room.images.filter(Boolean) })),
+      services: services.filter(service => !isRoomService(service.title)),
+    });
     const data = await staffRequest('/site-content', {
       method: 'POST', body: { mode: published.mode, version: published.version, content },
     });
     setPublished(current => ({ ...current, version: data.version }));
+    setServices(content.services);
     setDirty(false);
   };
 
@@ -125,6 +108,7 @@ export const SiteContentProvider = ({ children }) => {
       aboutContent, setAboutContent: edit(setAboutContent),
       publicRooms, addPublicRoom, updatePublicRoom, deletePublicRoom,
       services, addService, updateService, deleteService,
+      catalog, contact, refreshCatalog,
       published, dirty, publish, reload: () => load()
     }}>
       {children}

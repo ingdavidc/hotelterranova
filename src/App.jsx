@@ -1,10 +1,11 @@
 import { useState, useEffect } from 'react';
-import { MapPin, ChevronRight, Menu, X, Star, Wind, Wifi, Coffee, Lock, ChevronLeft, MessageCircle } from 'lucide-react';
+import { MapPin, ChevronRight, Menu, X, Star, Users, Lock, ChevronLeft, MessageCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useSiteContent } from './context/SiteContentContext.js';
 import { serviceIcons } from './serviceIcons';
 import BookingBar from './BookingBar.jsx';
 import { isSafeImageUrl } from './siteContentSchema.js';
+import { isRoomService, roomCards, roomServices } from './siteCatalog.js';
 
 // Helper component para renderizar iconos dinámicamente desde un string
 const DynamicIcon = ({ name, size, className }) => {
@@ -19,7 +20,12 @@ export default function App() {
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
 
   // Consumimos los datos del CMS
-  const { heroContent, aboutContent, publicRooms, services } = useSiteContent();
+  const { heroContent, aboutContent, publicRooms, services, catalog, contact, refreshCatalog } = useSiteContent();
+  // Habitaciones, tarifas y sus servicios vienen del panel; el CMS solo agrega textos y fotos.
+  const rooms = roomCards(catalog.rooms, publicRooms);
+  const allServices = [...roomServices(catalog.rooms), ...services.filter(service => !isRoomService(service.title))];
+
+  useEffect(() => { refreshCatalog(); }, [refreshCatalog]);
 
   useEffect(() => {
     const handleScroll = () => {
@@ -130,27 +136,39 @@ export default function App() {
         <div className="rooms__container">
           <div className="section-header text-center">
             <span className="section-subtitle">Nuestros Espacios</span>
-            <h2 className="section-title">Habitaciones & Suites</h2>
+            <h2 className="section-title">Habitaciones</h2>
           </div>
+          {rooms.length === 0 && (
+            <p className="text-center" role="status" style={{ marginTop: '2rem' }}>
+              {catalog.state === 'loading' ? 'Cargando habitaciones…'
+                : 'En este momento no podemos mostrar las habitaciones. Escríbenos por WhatsApp o consulta en Recepción.'}
+            </p>
+          )}
           <div className="rooms__grid">
-            {publicRooms.map(room => (
+            {rooms.map(room => (
               <div key={room.id} className={`room-card ${room.isPopular ? 'room-card--featured' : ''}`}>
                 {room.isPopular && <div className="room-card__badge">Más Popular</div>}
                 <div className="room-card__image-wrapper" onClick={() => openGallery(room)} style={{cursor: 'pointer'}}>
                   <img src={room.images?.find(isSafeImageUrl) || '/hotel.jpg'} alt={room.title} className="room-card__image" />
                   <button type="button" className="room-card__price" style={{ border: 0, cursor: 'pointer' }}
-                    onClick={event => { event.stopPropagation(); goToBooking(); }}>Consultar tarifa</button>
-                  <div style={{position: 'absolute', bottom: '10px', right: '10px', background: 'rgba(0,0,0,0.6)', color: 'white', padding: '2px 8px', borderRadius: '12px', fontSize: '11px', display: 'flex', alignItems: 'center', gap: '4px'}}>
-                    <span>{room.images?.filter(isSafeImageUrl).length || 0} fotos</span>
-                  </div>
+                    onClick={event => { event.stopPropagation(); goToBooking(); }}>{room.price}</button>
                 </div>
                 <div className="room-card__content">
                   <h3 className="room-card__title">{room.title}</h3>
-                  <p className="room-card__desc">{room.description}</p>
-                  <div className="room-card__amenities">
-                    <Wind size={18} /> <Wifi size={18} /> <Coffee size={18} />
-                  </div>
-                  <button className="btn btn--outline btn--full" onClick={() => openGallery(room)}>Ver Galería Completa</button>
+                  {room.description && <p className="room-card__desc">{room.description}</p>}
+                  <ul className="room-card__facts">
+                    {room.capacity && <li><Users size={18} aria-hidden="true" /> <span>{room.capacity === 1 ? 'Para 1 huésped' : 'Hasta ' + room.capacity + ' huéspedes'}</span></li>}
+                    {room.services.map(service => (
+                      <li key={service.id}>
+                        <DynamicIcon name={service.icon} size={18} />
+                        <span><strong>{service.title}.</strong> {service.description}</span>
+                      </li>
+                    ))}
+                  </ul>
+                  {room.images.some(isSafeImageUrl) && (
+                    <button type="button" className="btn-text" onClick={() => openGallery(room)}>Ver fotos ({room.images.filter(isSafeImageUrl).length}) <ChevronRight size={18} /></button>
+                  )}
+                  <button type="button" className="btn btn--outline btn--full" onClick={goToBooking}>Consultar disponibilidad</button>
                 </div>
               </div>
             ))}
@@ -171,7 +189,7 @@ export default function App() {
             </p>
           </div>
           <div className="services__grid">
-            {services.map(service => (
+            {allServices.map(service => (
               <div key={service.id} className="service-card">
                 <DynamicIcon name={service.icon} size={40} className="service-card__icon" />
                 <h3 className="service-card__title">{service.title}</h3>
@@ -199,14 +217,11 @@ export default function App() {
             <ul className="footer__list">
               <li>
                 <MapPin className="footer__icon" size={18} />
-                <span>Calle Principal #12-34<br/>Barrio Centro, Saravena<br/>Arauca, Colombia</span>
+                <span>{contact.address && <>{contact.address}<br/></>}{contact.city}<br/>Arauca, Colombia</span>
               </li>
-              <li>
-                <a href="tel:+573000000000">+57 300 000 0000</a>
-              </li>
-              <li>
-                <a href="mailto:reservas@hotelterranova.com">reservas@hotelterranova.com</a>
-              </li>
+              {contact.tel && <li><a href={'tel:' + contact.tel}>{contact.phone}</a></li>}
+              {contact.checkIn && <li>Llegada: {contact.checkIn}</li>}
+              {contact.checkOut && <li>Salida: {contact.checkOut}</li>}
             </ul>
           </div>
           <div className="footer__links">
@@ -268,7 +283,7 @@ export default function App() {
         <a href="#" target="_blank" rel="noreferrer" className="social-btn instagram-btn" title="Instagram">
           <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
         </a>
-        <a href="https://www.google.com/maps/search/?api=1&query=Calle+19+No.+10+-+06+Saravena" target="_blank" rel="noreferrer" className="social-btn location-btn" title="Ubicación">
+        <a href={contact.mapUrl} target="_blank" rel="noreferrer" className="social-btn location-btn" title="Ubicación">
           <MapPin size={24} />
         </a>
       </div>

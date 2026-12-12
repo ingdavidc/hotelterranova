@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-12 · La web muestra lo registrado en Habitaciones
+
+- **Tarea y rama** · web-catalogo en claude/web-catalogo, sobre f0f064e. Pedido del dueño: Gestor web y Habitaciones deben coincidir.
+- **Causa** · Nunca se había publicado contenido y la web mostraba textos de muestra del código: tres habitaciones inexistentes con sus fotos de banco, servicios sin precio y un contacto inventado.
+- **Archivos** · supabase/migrations/20261212150000_public_catalog.sql y su prueba; functions/_shared/team-gateway.js y site-gateway.test.js; src/siteCatalog.js y su prueba, App.jsx, SiteContentProvider.jsx, serviceIcons.js, index.css, admin/SiteManager.jsx, admin/operations.css; package.json (incluye src/*.test.js); README.
+- **Cambio** · GET /api/public/catalog resume las habitaciones en servicio. Nombre, capacidad, tarifa, servicios y adicionales de la web y del Gestor salen de ahí en solo lectura. El Gestor edita descripción, fotos, destacado y servicios generales, y avisa si falta un precio. El pie usa la ficha del Asistente.
+- **Pruebas** · npm test, npm run lint, npm run build y git diff --check. Chrome con el gateway real, PGlite y datos ficticios, con y sin la migración: web, Gestor, publicación, cambio de tarifa y 390 px.
+- **Pendiente** · Publicar con autorización y pegar la migración en Supabase; el orden no importa. A 390 px la web sigue midiendo 403 px de ancho, igual que antes del cambio. Siguen siendo de muestra la foto de «El Hotel», el boletín y los enlaces de Facebook e Instagram.
+- **Reversión** · git revert del commit. La migración es de solo lectura y puede quedarse.
+
 ## 2026-12-12 · Recepción empieza y termina su sesión en Caja
 
 - **Tarea y rama** · caja-sesion en claude/caja-sesion, sobre 945ccdf; integrada sobre 5f83d3c. Pedido del dueño.

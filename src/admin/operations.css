@@ -295,3 +295,4 @@
   .room-grid, .stay-actions, .shift-times { grid-template-columns: minmax(0, 1fr); }
   .phone-grid { grid-template-columns: minmax(0, 1fr); }
 }
+.catalog-facts { display: grid; gap: 6px; margin: 10px 0 14px; padding-left: 18px; font-size: .9rem; }

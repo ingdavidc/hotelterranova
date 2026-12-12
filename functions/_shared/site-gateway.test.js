@@ -72,3 +72,29 @@ test('las imágenes solo admiten rutas locales o https sin código', () => {
     assert.equal(isSafeImageUrl(url), false, url);
   }
 });
+
+test('el catálogo público no reenvía la sesión y usa la disponibilidad solo si falta la migración', async () => {
+  const ask = reply => {
+    const calls = [];
+    const request = new Request(ORIGIN + '/api/public/catalog', { headers: { Cookie: '__Host-terranova_session=' + 'a'.repeat(64) } });
+    return handleTeamRequest(request, ENV, async (address, options) => {
+      calls.push({ rpc: address.split('/').pop(), ...JSON.parse(options.body) });
+      return reply(calls.length);
+    }).then(async response => ({ status: response.status, body: await response.json(), calls }));
+  };
+  const direct = await ask(() => Response.json({ rooms: [] }));
+  assert.deepEqual(direct.calls.map(item => [item.rpc, item.p_op, item.p_token]), [['terranova_catalog', 'public', null]]);
+
+  const fallback = await ask(turn => (turn === 1
+    ? Response.json({ code: 'PGRST202' }, { status: 404 })
+    : Response.json({ example: false, currency: 'COP', rateOptions: [
+      { category: 'Ficticia', nightlyRate: 80000, amenities: ['fan'], extraPrices: {}, available: 7 }] })));
+  assert.equal(fallback.status, 200);
+  assert.deepEqual(fallback.calls.map(item => item.rpc), ['terranova_catalog', 'terranova_site']);
+  assert.equal(fallback.body.rooms[0].category, 'Ficticia');
+  assert.doesNotMatch(JSON.stringify(fallback.body), /available/);
+
+  const failed = await ask(() => Response.json({}, { status: 500 }));
+  assert.equal(failed.status, 503);
+  assert.equal(failed.calls.length, 1);
+});

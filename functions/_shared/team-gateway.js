@@ -2,6 +2,7 @@ import {
   HttpError, badRequest, checkPassword, checkRole, cleanText, normalizeUsername,
 } from '../../server/validation.js';
 import { validateSiteContent } from '../../src/siteContentSchema.js';
+import { catalogFromAvailability } from '../../src/siteCatalog.js';
 import { validateAssistant } from '../../src/assistantSchema.js';
 
 const SITE_BODY_LIMIT = 64 * 1024;
@@ -160,7 +161,9 @@ export function createProvider(env, transport = fetch) {
       const allowedCode = /^PT(400|401|403|404|409|429)$/.exec(data?.code || '');
       if (allowedCode) throw new HttpError(Number(allowedCode[1]), data.message);
       if (data?.code === '23505') throw new HttpError(409, 'Ya existe un registro con esos datos.');
-      if (data?.code === 'PGRST202') throw new HttpError(503, 'La base del equipo aún requiere aplicar la migración.');
+      if (data?.code === 'PGRST202') {
+        throw Object.assign(new HttpError(503, 'La base del equipo aún requiere aplicar la migración.'), { missingRpc: true });
+      }
       throw new HttpError(503, 'No se pudo consultar la base de personal.');
     },
 
@@ -305,6 +308,16 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       case 'GET /api/public/turnstile':
         // La clave del sitio es pública por diseño; la secreta nunca sale del servidor.
         return respond(200, { siteKey: humanCheckEnabled(env) ? env.TURNSTILE_SITE_KEY : null });
+      case 'GET /api/public/catalog':
+        try {
+          return respond(200, await provider.call('public', null, {}, 'terranova_catalog'));
+        } catch (error) {
+          if (!error.missingRpc) throw error;
+          // Base sin la migración del catálogo: se deduce de una noche lejana, con menos ocupación que hoy.
+          const day = offset => new Date(Date.now() + offset * 86400000).toISOString().slice(0, 10);
+          return respond(200, catalogFromAvailability(
+            await publicSite('availability', { checkIn: day(60), checkOut: day(61), guests: 1 })));
+        }
       case 'GET /api/public/content':
         return respond(200, await publicSite('content', {}));
       case 'POST /api/site-content': {

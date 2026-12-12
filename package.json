@@ -8,7 +8,7 @@
     "start": "node server/start.js",
     "staff:bootstrap": "node server/bootstrap-admin.js",
     "build": "vite build",
-    "test": "node --test src/admin/*.test.js server/*.test.js functions/_shared/*.test.js supabase/*.test.js",
+    "test": "node --test src/*.test.js src/admin/*.test.js server/*.test.js functions/_shared/*.test.js supabase/*.test.js",
     "lint": "eslint .",
     "preview": "vite preview"
   },
