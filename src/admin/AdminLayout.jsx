@@ -28,7 +28,7 @@ function profileStorage() {
   }
 }
 
-export default function AdminLayout({ user, signOut, signOutError }) {
+export default function AdminLayout({ user, signOut, signOutError, cashSession }) {
   const { pathname } = useLocation();
   // Perfil de demostración: preferencia local por pestaña, no es inicio de sesión.
   const [demoProfile, setDemoProfile] = useState(() => loadProfile(profileStorage()));
@@ -43,6 +43,8 @@ export default function AdminLayout({ user, signOut, signOutError }) {
 
   // Protección de URLs directas, recarga y atrás: fuera del perfil → inicio del perfil.
   const allowed = canAccess(profile, pathname, { managed });
+  // Con una tarea de Caja pendiente el destino es Caja; si no, esta redirección competiría con la del ingreso.
+  const home = cashSession.cashTask ? MODULES.cash.path : homePath(profile);
   const moduleId = moduleForPath(pathname);
   const module = MODULES[moduleId];
   const ModuleIcon = ICONS[moduleId] ?? Hotel;
@@ -146,7 +148,7 @@ export default function AdminLayout({ user, signOut, signOutError }) {
         </header>
         <div className="admin-content">
           {signOutError && <p className="text-red mb-2" role="alert">{signOutError}</p>}
-          {allowed ? <Outlet context={{ profile, user }} /> : <Navigate to={homePath(profile)} replace />}
+          {allowed ? <Outlet context={{ profile, user, cashSession: { ...cashSession, signOutError } }} /> : <Navigate to={home} replace />}
         </div>
       </main>
     </div>

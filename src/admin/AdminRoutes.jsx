@@ -47,10 +47,10 @@ export default function AdminRoutes() {
   );
 }
 
-function PanelRoutes({ user, signOut, signOutError }) {
+function PanelRoutes({ user, signOut, signOutError, ...cashSession }) {
   return (
     <Routes>
-      <Route element={<AdminLayout key={user?.id ?? 'demo'} user={user} signOut={signOut} signOutError={signOutError} />}>
+      <Route element={<AdminLayout key={user?.id ?? 'demo'} user={user} signOut={signOut} signOutError={signOutError} cashSession={cashSession} />}>
         <Route index element={<Managed view="dashboard" demo={<Dashboard />} />} />
         {Object.entries(screens).map(([id, screen]) => (
           <Route

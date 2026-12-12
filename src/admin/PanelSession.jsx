@@ -1,7 +1,9 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { Hotel } from 'lucide-react';
 import { sessionEvent, staffRequest } from './staffApi.js';
+import { signOutStep, usesCashSession } from './cashSession.js';
+import { MODULES } from './roles.js';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
 import { HumanCheck } from '../HumanCheck.jsx';
 import { useHumanCheck } from '../humanCheck.js';
@@ -143,6 +145,9 @@ export default function PanelSession({ children }) {
   const [session, setSession] = useState({ mode: 'loading' });
   const [retry, setRetry] = useState(0);
   const [signOutError, setSignOutError] = useState('');
+  // Tarea de Caja pendiente por la sesión: 'open' al ingresar, 'close' al salir.
+  const [cashTask, setCashTask] = useState(null);
+  const navigate = useNavigate();
 
   useEffect(() => {
     let controller;
@@ -173,10 +178,16 @@ export default function PanelSession({ children }) {
     };
   }, [retry]);
 
-  async function signOut() {
+  function goToCash(task) {
+    setCashTask(task);
+    navigate(MODULES.cash.path, { replace: task === 'open' });
+  }
+
+  async function leave() {
     setSignOutError('');
     try {
       await staffRequest('/logout', { method: 'POST', body: {} });
+      setCashTask(null);
       setSession({ mode: 'managed', user: null });
       window.dispatchEvent(new Event(sessionEvent));
     } catch (error) {
@@ -184,8 +195,25 @@ export default function PanelSession({ children }) {
     }
   }
 
+  // Recepción con turno de caja propio hace el arqueo antes de salir.
+  async function signOut() {
+    if (usesCashSession(session.user)) {
+      setSignOutError('');
+      try {
+        if (signOutStep(await staffRequest('/cash')) !== 'leave') return goToCash('close');
+      } catch (error) {
+        if (error.status === 401) return undefined;
+        // 404: el servidor local no tiene caja persistente. Otro fallo se resuelve en la pantalla de Caja.
+        if (error.status !== 404) return goToCash('close');
+      }
+    }
+    return leave();
+  }
+
   if (session.mode === 'demo' || session.user && !session.user.mustChangePassword) {
-    return children({ user: session.user, signOut, signOutError });
+    return children({
+      user: session.user, signOut, signOutError, leave, cashTask, endCashTask: () => setCashTask(null),
+    });
   }
 
   return (
@@ -208,6 +236,8 @@ export default function PanelSession({ children }) {
             onSignOut={session.user ? signOut : undefined}
             onComplete={user => {
               setSession({ mode: 'managed', user });
+              if (usesCashSession(user)) goToCash('open');
+              else setCashTask(null);
               window.dispatchEvent(new Event(sessionEvent));
             }}
           />

@@ -5,6 +5,7 @@ import AdminDialog from './AdminDialog';
 import { EmptyState, SectionHeading } from './ui.jsx';
 import { AccountSearch, Receivables, RefundForm, Refunds, TodayCollections } from './CashPanels.jsx';
 import { ENTRY_TYPES, METHODS, STATUSES, createCashSender, money, shiftReportCsv } from './cashLedger.js';
+import { signOutStep } from './cashSession.js';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
 
@@ -58,10 +59,10 @@ function useSubmit(onSaved, actorId) {
   return { ...status, submit };
 }
 
-function Actions({ busy, label, onCancel }) {
+function Actions({ busy, label, cancelLabel = 'Cerrar', onCancel }) {
   return (
     <div className="admin-dialog-actions">
-      <button type="button" className="admin-btn staff-secondary" onClick={onCancel} disabled={busy}>Cerrar</button>
+      <button type="button" className="admin-btn staff-secondary" onClick={onCancel} disabled={busy}>{cancelLabel}</button>
       <button type="submit" className="admin-btn admin-btn-primary" disabled={busy}>{busy ? 'Guardando…' : label}</button>
     </div>
   );
@@ -93,7 +94,7 @@ function CashForm({ config, example, actorId, onCancel, onSaved }) {
           </p>
         )}
         {error && <p className="text-red mb-2" role="alert">{error}</p>}
-        <Actions busy={busy} label={config.action} onCancel={onCancel} />
+        <Actions busy={busy} label={config.action} cancelLabel={config.cancelLabel} onCancel={onCancel} />
       </form>
     </AdminDialog>
   );
@@ -317,7 +318,35 @@ function Summary({ summary }) {
   );
 }
 
-export default function OperationalCashDesk({ user, fallback }) {
+/** Salida sin arqueo posible: sin turno propio o con solicitudes que solo Administración puede decidir. */
+function SignOutDialog({ pending, error, onStay, onLeave }) {
+  const [busy, setBusy] = useState(false);
+  async function leave() {
+    setBusy(true);
+    await onLeave();
+    setBusy(false);
+  }
+  return (
+    <AdminDialog title={pending ? 'Arqueo pendiente de Administración' : 'Cerrar sesión'} onCancel={() => !busy && onStay()}>
+      {pending ? (
+        <p className="mt-3 mb-2">
+          Tu turno tiene {pending === 1 ? '1 solicitud' : pending + ' solicitudes'} sin decidir y todavía no admite el arqueo.
+          Pide a Administración que confirme o rechace. Si sales ahora, el turno de caja sigue abierto a tu nombre y nadie más puede abrir otro.
+        </p>
+      ) : <p className="mt-3 mb-2">No tienes un turno de caja abierto a tu cargo.</p>}
+      {error && <p className="text-red mb-2" role="alert">{error}</p>}
+      <div className="admin-dialog-actions">
+        <button type="button" className="admin-btn staff-secondary" disabled={busy} onClick={onStay}>Seguir en el panel</button>
+        <button type="button" className={`admin-btn ${pending ? 'admin-btn-danger' : 'admin-btn-primary'}`} disabled={busy} onClick={leave}>
+          {busy ? 'Saliendo…' : pending ? 'Salir sin arqueo' : 'Cerrar sesión'}
+        </button>
+      </div>
+    </AdminDialog>
+  );
+}
+
+export default function OperationalCashDesk({ user, cashSession, fallback }) {
+  const { cashTask, endCashTask, leave, signOutError } = cashSession;
   const [version, setVersion] = useState(0);
   const resource = useStaffResource('/cash');
   const [dialog, setDialog] = useState(null);
@@ -352,6 +381,10 @@ export default function OperationalCashDesk({ user, fallback }) {
         {resource.error
           ? <p className="text-red" role="alert">{resource.error} <button className="admin-btn" onClick={resource.refresh}>Reintentar</button></p>
           : <p role="status">Cargando caja…</p>}
+        {resource.error && cashTask === 'close' && (
+          <p className="mt-2">No se pudo comprobar tu turno de caja. Reintenta para hacer el arqueo.{' '}
+            <button type="button" className="admin-btn staff-secondary" onClick={leave}>Salir sin arqueo</button></p>
+        )}
       </section>
     );
   }
@@ -376,6 +409,13 @@ export default function OperationalCashDesk({ user, fallback }) {
     ],
     body: values => ({ action: 'shift_close', shiftId: current.id, countedAmount: Number(values.countedAmount), note: values.note }),
   });
+  const step = cashTask === 'close' ? signOutStep(data) : null;
+  const closeSession = () => ({
+    ...closeShift(), title: 'Arqueo de caja para cerrar sesión', action: 'Guardar arqueo y salir', cancelLabel: 'Seguir en el panel',
+    intro: 'Cuenta el efectivo de la caja. Efectivo esperado ' + money(current.summary.expected)
+      + '. Al guardar se cierran tu turno y tu sesión.',
+  });
+  const startShift = { ...openShift, cancelLabel: 'Ahora no', intro: 'Cuenta el efectivo de la caja para empezar tu turno.' };
   const reasonFields = [
     { name: 'amount', label: 'Valor (COP)', min: 1, ...amountProps },
     { name: 'reason', label: 'Motivo', required: true, minLength: 5, maxLength: 200 },
@@ -570,6 +610,18 @@ export default function OperationalCashDesk({ user, fallback }) {
         </ul>
       </section>
       {reportId && <ShiftReport key={reportId} id={reportId} version={version} onClose={() => setReportId(null)} />}
+
+      {cashTask === 'open' && !current && (
+        <CashForm config={startShift} example={example} actorId={user.id} onCancel={endCashTask}
+          onSaved={message => { endCashTask(); saved(message); }} />
+      )}
+      {step === 'count' && (
+        <CashForm config={closeSession()} example={example} actorId={user.id} onCancel={endCashTask}
+          onSaved={message => { saved(message); leave(); }} />
+      )}
+      {(step === 'blocked' || step === 'leave') && (
+        <SignOutDialog pending={step === 'blocked' ? current.summary.pending : 0} error={signOutError} onStay={endCashTask} onLeave={leave} />
+      )}
 
       {dialog?.config && <CashForm config={dialog.config} example={example} actorId={user.id} onCancel={() => setDialog(null)} onSaved={saved} />}
       {dialog?.pick && (

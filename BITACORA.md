@@ -1,5 +1,14 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-12 · Recepción empieza y termina su sesión en Caja
+
+- **Tarea y rama** · caja-sesion en claude/caja-sesion, sobre 945ccdf; integrada sobre 5f83d3c. Pedido del dueño.
+- **Archivos** · src/admin: PanelSession, AdminLayout, AdminRoutes, CashDesk, OperationalCashDesk, cashSession.js y su prueba. README.
+- **Cambio** · Al ingresar, Recepción va a Caja y se le ofrece abrir el turno. Al cerrar sesión con turno propio, Caja pide el arqueo y después cierra turno y sesión. Reutiliza shift_open y shift_close: diferencias, justificación y pendientes los sigue validando el servidor. Sin migración.
+- **Pruebas** · npm test, npm run lint, npm run build y git diff --check. Chrome con el gateway real, todas las migraciones en PGlite y datos ficticios: ingreso desde /admin y desde otra ruta, recarga, diferencia sin justificar, arqueo guardado, sin turno, turno ajeno, solicitud pendiente, Caja caída y Administración. A 390 px se comprobó el aviso de solicitud pendiente.
+- **Pendiente** · Publicar con autorización. No se probó con cuentas reales.
+- **Reversión** · git revert del commit. No toca datos.
+
 ## 2026-12-12 · El bot propone reservas y Recepción las autoriza
 
 - **Tarea y rama** · bot-reservas en claude/bot-reservas, sobre 945ccdf. Pedido del dueño.
@@ -18,7 +27,6 @@
 - **Corrección** · El aviso a Recepción salía antes de enviar la respuesta. El panel cambiaba la revisión y podía bloquear ese mensaje, así que el huésped podía quedarse sin la confirmación de su solicitud. Ahora se avisa después de enviar, con tres intentos.
 - **Pruebas** · bot: npm test. Raíz: npm test y npm run lint. git diff --check. Sin verificar con un WhatsApp vinculado ni con Gemini real.
 - **Reversión** · git revert del commit en main y push; Render vuelve a desplegar.
-
 
 ## 2026-12-11 · «Reiniciar conexión» fallaba en producción
 

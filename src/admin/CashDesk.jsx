@@ -12,8 +12,9 @@ const timeFormat = new Intl.DateTimeFormat('es-CO', {
 
 /** Con cuenta del personal usa la caja persistente; sin ella, la demostración local. */
 export default function CashDesk() {
-  const { user } = useOutletContext();
-  return user ? <OperationalCashDesk user={user} fallback={<DemoCashDesk />} /> : <DemoCashDesk />;
+  const { user, cashSession } = useOutletContext();
+  // Al salir se vuelve a montar: el arqueo parte de cifras recién consultadas.
+  return user ? <OperationalCashDesk key={cashSession.cashTask === 'close' ? 'closing' : 'cash'} user={user} cashSession={cashSession} fallback={<DemoCashDesk />} /> : <DemoCashDesk />;
 }
 
 /** Caja del día: movimientos de la demo de hoy (hora de Bogotá). Solo lectura. */

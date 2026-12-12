@@ -49,6 +49,8 @@ Aplica en el SQL Editor de Supabase, una sola vez y después de la migración de
 
 Con una cuenta de Administración o Recepción sobre Pages y Supabase, **Caja del día** guarda turnos y folios en PostgreSQL. La demostración estática y el servidor local con SQLite conservan la vista anterior, rotulada **Demostración local**.
 
+**Caja al iniciar y cerrar sesión (Recepción):** al ingresar se abre Caja y, si no hay turno abierto, pide contar el fondo y abrirlo («Ahora no» lo deja para después). **Cerrar sesión** con un turno propio abierto lleva a Caja y pide el arqueo: al guardarlo se cierran el turno y la sesión. Sin turno propio se sale directo. Solo se puede salir sin arqueo si hay solicitudes que Administración aún no decide (el servidor no admite el cierre) o si Caja no responde; en ambos casos el turno sigue abierto. El control es de la pantalla: cerrar el navegador o dejar vencer la sesión (8 horas) no hace el arqueo, y se retoma en el siguiente ingreso. Administración y Aseo no cambian.
+
 **Instalación:** aplica una sola vez la [migración de caja](supabase/migrations/20261209235500_cash_folios.sql), después de la migración de personal y antes de desplegar Pages. Si falta, Caja muestra un error.
 
 Después aplica una sola vez la [migración de devoluciones](supabase/migrations/20261210003000_cash_refunds.sql), también antes de desplegar Pages: la versión nueva usa `terranova_cash_v2` y sin ella Caja muestra un error.
