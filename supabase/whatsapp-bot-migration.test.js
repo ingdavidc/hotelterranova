@@ -21,7 +21,7 @@ test('enlace del bot: bandeja, toma de conversación, cola del personal, QR y ó
   ].join(';'));
   for (const file of ['20261209123000_team.sql', '20261209235500_cash_folios.sql', '20261210003000_cash_refunds.sql',
     '20261210010000_reservations.sql', '20261210020000_operations.sql', '20261210030000_reception.sql',
-    '20261210011000_conversations.sql', '20261211020000_whatsapp_bot.sql']) {
+    '20261210011000_conversations.sql', '20261211020000_whatsapp_bot.sql', '20261211220000_whatsapp_command_where.sql']) {
     await db.exec(await readFile(new URL('./migrations/' + file, import.meta.url), 'utf8'));
   }
   const rpc = async (name, op, token, data = {}) => (await db.query(

@@ -1,6 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
 
+## 2026-12-11 · «Reiniciar conexión» fallaba en producción
+
+- **Tarea y rama** · orden-reinicio en claude/orden-reinicio, sobre 01f6679.
+- **Archivos** · supabase/migrations/20261211220000_whatsapp_command_where.sql, supabase/safeupdate.test.js y supabase/whatsapp-bot-migration.test.js.
+- **Causa** · El comando de terranova_whatsapp actualizaba bot_link sin WHERE. La API de Supabase rechaza esas sentencias (pg-safeupdate) y PGlite no, por lo que las pruebas no lo detectaban. El código de error no se vio en los registros de Supabase: es la causa más probable por el texto mostrado y el único caso del repositorio.
+- **Cambio** · Se recrea la función con `where id`. Una prueba revisa el texto de todas las migraciones.
+- **Producción** · Pegar la migración en el editor SQL de Supabase. No requiere volver a desplegar Pages ni el bot.
+- **Reversión** · git revert del commit. La función corregida puede quedarse.
+
 ## 2026-12-11 · El bot de WhatsApp entra al repositorio en bot/
 
 - **Tarea y rama** · bot-en-repo en claude/bot-en-repo, sobre 3939bbc. Pedido del dueño: usar este repositorio en lugar de uno nuevo.
