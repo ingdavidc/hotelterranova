@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Salida a la 1 p. m. y cobro del día de más
+
+- **Tarea y rama** · salida-una-pm en claude/salida-una-pm, sobre 5ccbf47. Regla del dueño: sin importar la hora de llegada se entrega a la 1 p. m.; si se pasa, cuenta otro día.
+- **Archivos** · supabase/migrations/20261214230000_late_checkout.sql, supabase/late-checkout-migration.test.js, src/admin/receptionHotel.js y su prueba, Reception.jsx, HotelOperations.jsx, StaffAudit.jsx y README.md.
+- **Cambio** · Una reserva admite el ingreso hasta la 1 p. m. del día de salida. Al salir después se suma un día por cada 1 p. m. transcurrida, con hospedaje, adicionales por noche y personas, sin desayuno. Recepción puede no cobrarlo con un motivo, que queda en Actividad del equipo.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios.
+- **Pendiente** · Huésped sin reserva que llega de madrugada: su salida sigue siendo desde el día siguiente. La regla no avisa si otra reserva espera la habitación.
+- **Publicación** · Primero el código, que funciona igual sin la migración, y después la migración en Supabase. Al revés, una salida posterior a la 1 p. m. no se puede registrar hasta publicar el código.
+- **Reversión** · git revert del commit y, en Supabase, borrar public.terranova_reception y devolver terranova.reception_rates a public con ese nombre y permiso de service_role.
+
 ## 2026-12-14 · Auditoría general y correcciones
 
 - **Tarea y rama** · auditoria en claude/auditoria, sobre bba074b. Pedido del dueño.

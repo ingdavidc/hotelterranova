@@ -16,10 +16,11 @@ const actionLabels = {
   'shift.update': 'Turno actualizado',
   'shift.cancel': 'Turno cancelado',
   'shift.restore': 'Turno restaurado',
+  'stay.late_waived': 'Día de más no cobrado',
 };
 const actionTone = action => action === 'staff.deactivate' || action === 'shift.cancel' ? 'is-bad'
   : action.startsWith('shift.') ? 'is-info'
-    : action.includes('password') || action === 'staff.role' ? 'is-warn' : 'is-ok';
+    : action.includes('password') || action === 'staff.role' || action === 'stay.late_waived' ? 'is-warn' : 'is-ok';
 
 export default function StaffAudit() {
   const { data, loading, error, refresh } = useStaffResource('/audit');
@@ -27,7 +28,7 @@ export default function StaffAudit() {
 
   return (
     <section className="admin-panel">
-      <SectionHeading icon={History} title="Actividad del equipo" description="Cambios en personal y turnos · hora de Bogotá">
+      <SectionHeading icon={History} title="Actividad del equipo" description="Cambios en personal y turnos, y días de más no cobrados · hora de Bogotá">
         <button type="button" className="admin-btn" onClick={refresh}>
           <RefreshCw size={16} aria-hidden="true" /> Actualizar
         </button>

@@ -13,6 +13,9 @@ export function cashMethod(name, reference = '') {
   return { method: 'transfer', reference: WALLETS.includes(name) ? name + ' · ' + code : code };
 }
 
+/** La reserva admite el ingreso hasta la 1 p. m. de su día de salida; esa hora la lleva el servidor. */
+export const canArrive = (item, board) => item.checkIn <= board.today && item.checkOut > (board.night ?? board.today);
+
 const nextDay = date => new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
 
 /**
@@ -50,7 +53,8 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       status: 'ocupada',
       guest: record?.holder.name ?? stay.guestName,
       checkout: stay.checkOut,
-      lateNights: lateNights(stay.checkOut),
+      lateNights: detail?.late?.nights ?? lateNights(stay.checkOut),
+      lateDue: detail?.late?.amount ?? 0,
       checkinDate: stay.checkedInAt,
       account: stay.account,
       amountPaid: money(stay.account.paid),
@@ -59,8 +63,9 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       extras: (detail?.charges ?? []).map(charge => ({ id: charge.id, description: charge.concept, amount: money(charge.amount), isPaid: charge.paidNow === true })),
       record,
       shortStay,
-      // Lo que se cobrará al salir: el saldo y, si el rato venció, lo que falta para la estadía completa.
-      due: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0)),
+      // Lo que se cobrará al salir: el saldo, lo que falta si el rato venció y los días de más.
+      due: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0) + (detail?.late?.amount ?? 0)),
+      dueWithoutLate: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0)),
       companionNights: nightsLeft(stay.checkOut),
       wifiPin: record?.wifiPin ?? null,
       inventory: record?.inventory ?? null,
@@ -91,7 +96,7 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
     refresh,
     rooms: [...free, ...stays],
     reservations: board.arrivals
-      .filter(item => item.checkIn <= board.today && item.checkOut > board.today)
+      .filter(item => canArrive(item, board))
       .map(item => ({ ...item, due: Math.max(0, item.total + (item.extrasTotal ?? 0) + (item.account?.balance ?? 0)) })),
     inventoryItems: board.items.filter(item => item.active)
       .map(item => ({ id: item.id, name: item.name, price: item.price, type: item.kind, stock: item.stock })),
@@ -115,14 +120,15 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       };
     }),
 
-    checkOut: (code, _expected, payment, returned) => attempt(() => {
+    checkOut: (code, _expected, payment, returned, waiveLate) => attempt(() => {
       const stay = stayByRoom(code);
       if (!stay) throw new Error('La estadía ya no está activa. Actualice la página.');
-      const balance = stay.due;
+      const balance = waiveLate ? stay.dueWithoutLate : stay.due;
       if (balance > 0 && !board.shift?.canOperate) throw new Error('Para cobrar, abra su turno en Caja.');
       return {
         action: 'departure', stayId: stay.stayId, returned,
         ...(stay.shortStay && { expectedOverstay: stay.shortStay.overstayDue }),
+        ...(stay.lateDue > 0 && { expectedLate: stay.lateDue, ...(waiveLate && { waiveLate }) }),
         ...(balance > 0 && {
           payment: { shiftId: board.shift.id, lines: [{ ...cashMethod(payment.method, payment.reference), amount: balance }] },
         }),

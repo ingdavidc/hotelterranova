@@ -130,6 +130,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [retAC, setRetAC] = useState(false);
   const [retKeys, setRetKeys] = useState(false);
   const [retOther, setRetOther] = useState(false);
+  const [waiveLate, setWaiveLate] = useState(false);
+  const [waiveReason, setWaiveReason] = useState('');
 
   const [coDays, setCoDays] = useState(1);
   const [coPaymentMethod, setCoPaymentMethod] = useState('Efectivo');
@@ -138,7 +140,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [checkinError, setCheckinError] = useState('');
 
   const coAccommodationTotal = accommodationPaid(checkoutRoom);
-  const coPending = checkoutRoom?.account ? checkoutRoom.due : pendingTotal(checkoutRoom);
+  const coPending = checkoutRoom?.account ? (waiveLate ? checkoutRoom.dueWithoutLate : checkoutRoom.due) : pendingTotal(checkoutRoom);
 
   const openCheckout = (room, now) => {
     const days = room.checkinDate
@@ -148,7 +150,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
     setCoPaymentMethod('Efectivo');
     setCoReference('');
     setCheckoutError('');
-    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false);
+    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false); setWaiveLate(false); setWaiveReason('');
     setCheckoutRoom(room);
     // El servidor decide en este momento si el rato ya venció.
     if (room.shortStay) hotel.refresh();
@@ -156,7 +158,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
   const closeCheckout = () => {
     setCheckoutRoom(null); setCheckoutError('');
-    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false);
+    setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false); setWaiveLate(false); setWaiveReason('');
   };
 
   const handleCheckIn = (e) => {
@@ -291,6 +293,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
     if (checkoutRoom.inventory?.keys > 0 && !retKeys) return setCheckoutError('Confirme la devolución de las llaves.');
 
     if (live && checkoutRoom.inventory?.other && !retOther) return setCheckoutError('Confirme la devolución de los otros elementos entregados.');
+    if (waiveLate && checkoutRoom.lateDue > 0 && waiveReason.trim().length < 5) return setCheckoutError('Escriba el motivo para no cobrar el día de más.');
 
     once(async () => {
       const result = await checkOut(
@@ -298,6 +301,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
         { checkinDate: checkoutRoom.checkinDate ?? null, pendingTotal: coPending, pendingCount: pendingExtras(checkoutRoom).length },
         { method: coPaymentMethod, reference: coReference },
         { tv: retTV, ac: retAC, keys: retKeys, other: retOther },
+        waiveLate && checkoutRoom.lateDue > 0 ? waiveReason.trim() : null,
       );
       if (!result.ok) {
         setCheckoutError(result.error);
@@ -413,7 +417,24 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       <strong className="text-sm">+ {money(checkoutRoom.shortStay.overstayDue)}</strong>
                     </div>
                   )}
-                  {live && checkoutRoom.lateNights > 0 && (
+                  {checkoutRoom.lateDue > 0 && (
+                    <>
+                      <div className="flex justify-between mb-2">
+                        <span className="text-sm">Salida después de la 1 p. m. del {checkoutRoom.checkout}, {checkoutRoom.lateNights} día(s) más:</span>
+                        <strong className="text-sm">{waiveLate ? 'No se cobra' : '+ ' + money(checkoutRoom.lateDue)}</strong>
+                      </div>
+                      <label className="flex items-center gap-2 mb-2 text-sm">
+                        <input type="checkbox" checked={waiveLate} onChange={e => setWaiveLate(e.target.checked)} /> <span>No cobrar el día de más</span>
+                      </label>
+                      {waiveLate && (
+                        <div className="form-group mb-2">
+                          <label htmlFor="checkout-waive" style={{ fontSize: '0.8rem' }}>Motivo (lo verá Administración)</label>
+                          <input id="checkout-waive" type="text" className="admin-input" maxLength={120} placeholder="Ej. salió a tiempo y no se había registrado" value={waiveReason} onChange={e => setWaiveReason(e.target.value)} />
+                        </div>
+                      )}
+                    </>
+                  )}
+                  {live && checkoutRoom.lateNights > 0 && !checkoutRoom.lateDue && (
                     <p className="text-sm text-red" role="note">La salida era el {checkoutRoom.checkout}. El saldo no incluye {checkoutRoom.lateNights} noche(s) de más: si va a cobrarlas, ciérrelo y agréguelas en Consumo.</p>
                   )}
                   {live && checkoutRoom.account.balance < 0 && <p className="text-sm text-red">Hay saldo a favor: gestione la devolución en Caja antes de la salida.</p>}
@@ -914,7 +935,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         <p><span className={room.shortStay.msLeft > 0 ? 'tag is-info' : 'tag is-bad'}>
                           {room.shortStay.msLeft > 0 ? `Rato hasta las ${clock.format(new Date(room.shortStay.endsAt))}` : 'Superó las 3 horas: estadía completa'}
                         </span></p>
-                      ) : <p>Salida: {room.checkout}{room.lateNights > 0 && <> <span className="tag is-bad">Vencida hace {room.lateNights} noche(s)</span></>}</p>}
+                      ) : <p>Salida: {room.checkout}{room.lateNights > 0 && <> <span className="tag is-bad">Vencida · {room.lateNights} día(s) de más</span></>}</p>}
                       <p className="stay-wifi">
                         {room.wifiPin ? `PIN WiFi: ${room.wifiPin}` : 'Sin ficha de ingreso: datos, inventario y PIN no entregados.'}
                       </p>

@@ -8,7 +8,7 @@ import AdminDialog from './AdminDialog';
 import { AMENITIES, EXTRAS, amenityText, companionsTotal, extraLinesText, extraUnit, offeredExtras, quoteExtras } from './amenities.js';
 import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
-import { receptionHotel } from './receptionHotel.js';
+import { canArrive, receptionHotel } from './receptionHotel.js';
 import ServicePrices from './ServicePrices.jsx';
 import { FloorList, RoomStateBadge, RoomSummary, RoomTile } from './RoomState.jsx';
 import { staffRequest } from './staffApi.js';
@@ -169,7 +169,7 @@ function Arrivals(props) {
       <ShiftNotice shift={board.shift} />
       <dl className="metric-grid" aria-label="Resumen de llegadas">
         <Metric className="is-feature" icon={LogIn} label="Por ingresar hoy"
-          value={board.arrivals.filter(item => item.checkIn <= board.today && item.checkOut > board.today).length} />
+          value={board.arrivals.filter(item => canArrive(item, board)).length} />
         <Metric icon={CalendarCheck} label="Reservas pendientes" value={board.arrivals.length} />
         <Metric className="tone-available" icon={CircleCheck} label="Habitaciones listas"
           value={board.rooms.filter(room => roomState(room) === 'Disponible').length} />
@@ -206,7 +206,7 @@ function Arrivals(props) {
               <div className="card-top">
                 <h3>Hab. {item.roomCode} · {item.guestName}</h3>
                 <span className={item.checkIn > board.today ? 'tag' : 'tag is-warn'}>
-                  {item.checkIn > board.today ? 'Próxima' : item.checkOut <= board.today ? 'Vencida' : 'Llega hoy o antes'}
+                  {item.checkIn > board.today ? 'Próxima' : !canArrive(item, board) ? 'Vencida' : 'Llega hoy o antes'}
                 </span>
               </div>
               <p>{item.checkIn} a {item.checkOut}</p>
@@ -215,7 +215,7 @@ function Arrivals(props) {
               {item.account && <p><Link to={accountLink(item.account.id)}>Cuenta {item.account.reference}</Link> · saldo {money(item.account.balance)}</p>}
               <div className="staff-controls mt-2">
                 <button type="button" className="admin-btn admin-btn-primary"
-                  disabled={item.checkIn > board.today || item.checkOut <= board.today}
+                  disabled={!canArrive(item, board)}
                   onClick={() => checkIn(item)}>Registrar ingreso</button>
                 {!item.account && (
                   <button type="button" className="admin-btn staff-secondary" onClick={() => open({
@@ -592,10 +592,10 @@ function Overview({ board }) {
   const ready = states.filter(state => state === 'Disponible').length;
   const owing = board.stays.filter(stay => stay.account.balance > 0);
   const balance = owing.reduce((sum, stay) => sum + stay.account.balance, 0);
-  const arrivals = (board.arrivals ?? []).filter(item => item.checkIn <= board.today && item.checkOut > board.today).length;
+  const arrivals = (board.arrivals ?? []).filter(item => canArrive(item, board)).length;
   const dirty = board.rooms.filter(room => room.cleanStatus === 'dirty').length;
   const leaving = board.stays.filter(stay => stay.checkOut <= board.today);
-  const late = leaving.filter(stay => stay.checkOut < board.today).length;
+  const late = leaving.filter(stay => (board.night ? stay.checkOut <= board.night : stay.checkOut < board.today)).length;
   return (
     <>
       <DashboardHero date={board.today} title="Tablero del hotel"
