@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Extender la estadía y cambiar de habitación
+
+- **Tarea y rama** · extender-cambiar en claude/extender-cambiar, sobre 78ae7a4. Pedido del dueño.
+- **Archivos** · supabase/migrations/20261215000000_stay_changes.sql, supabase/stay-changes-migration.test.js, functions/_shared/team-gateway.js y su prueba, src/admin/StayChangeDialog.jsx, Reception.jsx, receptionHotel.js, StaffAudit.jsx, operations.css y README.md.
+- **Cambio** · Extender suma noches al valor acordado, con adicionales, desayuno y acompañantes, sin pisar otra reserva, y pone al día una estadía vencida. Cambiar mueve al huésped a una habitación limpia, libre y con cupo; la anterior pasa a aseo. Cobrar la diferencia de tarifa es opcional y el motivo es obligatorio. Ambos quedan en Actividad del equipo. El ajuste por una habitación más barata no es automático.
+- **Integridad** · La reserva sigue protegida: solo terranova_stay_changes puede mover fecha, habitación y total, dentro de su transacción.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios.
+- **Publicación** · En cualquier orden: sin la migración los botones no aparecen. Exige las migraciones de salida a la 1 p. m. y de madrugada.
+- **Reversión** · git revert del commit oculta los botones. La migración puede quedar aplicada.
+
 ## 2026-12-14 · Huésped sin reserva que llega de madrugada
 
 - **Tarea y rama** · llegada-madrugada en claude/llegada-madrugada, sobre 5b1220c. Regla del dueño: si llega a las 3 a. m. paga una noche y sale ese mismo día a la 1 p. m.

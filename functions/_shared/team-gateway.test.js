@@ -350,3 +350,22 @@ test('una solicitud originada fuera del panel se rechaza antes de consultar al p
   assert.equal(response.status, 403);
   assert.equal(fake.calls.length, 0);
 });
+
+test('extender y cambiar de habitación usan su propia función', async () => {
+  const seen = [];
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_stay_changes');
+    seen.push([step.body.p_op, step.body.p_data]);
+    return rpcResult({ ok: true });
+  });
+  const call = (route, options) => handleTeamRequest(prepareRequest(route, options), ENV, fake.send);
+  assert.equal((await call('/api/reception?stayId=3', { session: SESSION })).status, 200);
+  for (const action of ['stay_extend', 'stay_move']) {
+    assert.equal((await call('/api/reception', { method: 'POST', session: SESSION, body: { action, stayId: 3 } })).status, 200);
+  }
+  assert.deepEqual(seen, [['options', { stayId: 3 }], ['extend', { stayId: 3 }], ['move', { stayId: 3 }]]);
+  assert.equal((await call('/api/reception?stayId=x', { session: SESSION })).status, 400);
+  assert.equal((await call('/api/reception?stayId=3', {})).status, 401);
+  assert.equal((await call('/api/reception', { method: 'POST', session: SESSION, origin: 'https://otro.example', body: { action: 'stay_move' } })).status, 403);
+  assert.equal(seen.length, 3);
+});

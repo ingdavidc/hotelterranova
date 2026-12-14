@@ -20,6 +20,8 @@ const OPERATION_ACTIONS = [
 ];
 
 const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch', 'companion_add'];
+// Extender y cambiar de habitación tienen su propia función en la base.
+const STAY_CHANGES = { stay_extend: 'extend', stay_move: 'move' };
 const INBOX_ACTIONS = ['claim', 'reply', 'transfer', 'return'];
 const BOT_OPS = ['sync', 'inbound', 'reply', 'escalate'];
 const BOT_TOKEN_MIN = 32;
@@ -379,10 +381,15 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         if (!['confirm', 'reject'].includes(action)) throw badRequest('La operación no es válida.');
         return respond(200, await staffSite('request_' + action, data));
       }
-      case 'GET /api/reception':
-        return respond(200, await reception('records', {}));
+      case 'GET /api/reception': {
+        const stayId = url.searchParams.get('stayId');
+        if (stayId === null) return respond(200, await reception('records', {}));
+        if (!/^[1-9]\d{0,8}$/.test(stayId)) throw badRequest('La estadía no es válida.');
+        return respond(200, await staffCall('terranova_stay_changes', 'options', { stayId: Number(stayId) }));
+      }
       case 'POST /api/reception': {
         const { action, ...data } = body;
+        if (Object.hasOwn(STAY_CHANGES, action)) return respond(200, await staffCall('terranova_stay_changes', STAY_CHANGES[action], data));
         if (!RECEPTION_ACTIONS.includes(action)) throw badRequest('La operación no es válida.');
         return respond(200, await reception(action, data));
       }

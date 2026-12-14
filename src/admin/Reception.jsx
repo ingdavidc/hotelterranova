@@ -2,7 +2,7 @@ import { useState, useRef } from 'react';
 import { Link } from 'react-router-dom';
 import { useAdmin } from './AdminContext.js';
 import {
-  Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X,
+  ArrowLeftRight, CalendarPlus, Printer, Plus, ShoppingCart, CheckCircle, Smartphone, X,
   BedDouble, IdCard, KeyRound, LogIn, SprayCan, Users, Wallet,
 } from 'lucide-react';
 import { EmptyState, Metric, SectionHeading } from './ui.jsx';
@@ -10,6 +10,8 @@ import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
 import CompanionDialog from './CompanionDialog.jsx';
+import StayChangeDialog from './StayChangeDialog.jsx';
+import { staffRequest } from './staffApi.js';
 import ExtrasPicker from './ExtrasPicker.jsx';
 import { companionsTotal, extraLinesText, quoteExtras } from './amenities.js';
 import { money } from './cashLedger.js';
@@ -126,6 +128,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   // En la operación persistente el diálogo sigue el saldo vigente, no el de cuando se abrió.
   const checkoutRoom = live && openedRoom ? rooms.find(room => room.stayId === openedRoom.stayId) ?? openedRoom : openedRoom;
   const [companionRoom, setCompanionRoom] = useState(null);
+  const [stayChange, setStayChange] = useState(null); // { kind: 'extend' | 'move', room }
   const [retTV, setRetTV] = useState(false);
   const [retAC, setRetAC] = useState(false);
   const [retKeys, setRetKeys] = useState(false);
@@ -313,6 +316,17 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
     });
   };
 
+  const saveStayChange = async (write, message) => {
+    let failure = '';
+    await once(async () => {
+      const result = await write();
+      if (!result.ok) { failure = result.error; return; }
+      setStayChange(null);
+      setNotice(message);
+    });
+    return failure;
+  };
+
   const availableRooms = rooms.filter(r => r.status === 'disponible' && r.cleanStatus === 'limpia');
   const occupiedRooms = rooms.filter(r => r.status === 'ocupada');
 
@@ -494,6 +508,15 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             });
             return failure;
           }} />
+      )}
+
+      {stayChange && (
+        <StayChangeDialog kind={stayChange.kind} room={stayChange.room} busy={busy} onCancel={() => setStayChange(null)}
+          loadOptions={(stayId, signal) => staffRequest('/reception?stayId=' + stayId, { signal })}
+          onExtend={change => saveStayChange(() => hotel.extendStay(stayChange.room.stayId, change),
+            `La habitación ${stayChange.room.id} queda hasta el ${change.checkOut}. Se sumaron ${money(change.expectedAmount)} a la cuenta.`)}
+          onMove={(change, code) => saveStayChange(() => hotel.moveStay(stayChange.room.stayId, change),
+            `${stayChange.room.guest} pasó de la habitación ${stayChange.room.id} a la ${code}. La ${stayChange.room.id} queda pendiente de aseo.`)} />
       )}
 
       {/* MODAL DE CONSUMOS EXTRAS */}
@@ -972,6 +995,14 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         <Users size={16} aria-hidden="true" /> Acompañante
                       </button>
                     )}
+                    {room.canChange && <>
+                      <button type="button" className="admin-btn" onClick={() => { setNotice(''); setStayChange({ kind: 'extend', room }); }}>
+                        <CalendarPlus size={16} aria-hidden="true" /> Extender
+                      </button>
+                      <button type="button" className="admin-btn" onClick={() => { setNotice(''); setStayChange({ kind: 'move', room }); }}>
+                        <ArrowLeftRight size={16} aria-hidden="true" /> Cambiar hab.
+                      </button>
+                    </>}
                     <button
                       type="button"
                       className="admin-btn admin-btn-primary"

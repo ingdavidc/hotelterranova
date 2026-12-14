@@ -70,6 +70,7 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       due: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0) + (detail?.late?.amount ?? 0)),
       dueWithoutLate: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0)),
       companionNights: nightsLeft(stay.checkOut, stay.checkIn),
+      canChange: detail?.canChange === true,
       wifiPin: record?.wifiPin ?? null,
       inventory: record?.inventory ?? null,
       guestDetails: record?.holder ?? null,
@@ -144,6 +145,9 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       if (!stay) throw new Error('La estadía ya no está activa. Actualice la página.');
       return { action: 'companion_add', stayId: stay.stayId, companion, expectedPrice: prices.companion };
     }),
+
+    extendStay: (stayId, change) => attempt(() => ({ action: 'stay_extend', stayId, ...change })),
+    moveStay: (stayId, change) => attempt(() => ({ action: 'stay_move', stayId, ...change })),
 
     addExtraCharges: (code, cart, payment) => attempt(() => {
       const stay = stayByRoom(code);

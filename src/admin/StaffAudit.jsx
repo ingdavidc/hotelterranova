@@ -17,9 +17,11 @@ const actionLabels = {
   'shift.cancel': 'Turno cancelado',
   'shift.restore': 'Turno restaurado',
   'stay.late_waived': 'Día de más no cobrado',
+  'stay.extended': 'Estadía extendida',
+  'stay.moved': 'Cambio de habitación',
 };
 const actionTone = action => action === 'staff.deactivate' || action === 'shift.cancel' ? 'is-bad'
-  : action.startsWith('shift.') ? 'is-info'
+  : action.startsWith('shift.') || action === 'stay.extended' || action === 'stay.moved' ? 'is-info'
     : action.includes('password') || action === 'staff.role' || action === 'stay.late_waived' ? 'is-warn' : 'is-ok';
 
 export default function StaffAudit() {
@@ -28,7 +30,7 @@ export default function StaffAudit() {
 
   return (
     <section className="admin-panel">
-      <SectionHeading icon={History} title="Actividad del equipo" description="Cambios en personal y turnos, y días de más no cobrados · hora de Bogotá">
+      <SectionHeading icon={History} title="Actividad del equipo" description="Cambios en personal y turnos, y en estadías · hora de Bogotá">
         <button type="button" className="admin-btn" onClick={refresh}>
           <RefreshCw size={16} aria-hidden="true" /> Actualizar
         </button>
@@ -39,7 +41,7 @@ export default function StaffAudit() {
       {entries.length > 0 && (
         <div className="admin-table-scroll" role="region" aria-label="Actividad de personal y turnos" tabIndex={0}>
           <table className="admin-table audit-table">
-            <thead><tr><th>Fecha y hora</th><th>Realizado por</th><th>Acción</th><th>Ficha o turno</th></tr></thead>
+            <thead><tr><th>Fecha y hora</th><th>Realizado por</th><th>Acción</th><th>Ficha, turno o estadía</th></tr></thead>
             <tbody>
               {entries.map(entry => (
                 <tr key={entry.id}>
