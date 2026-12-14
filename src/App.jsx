@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom';
 import { useSiteContent } from './context/SiteContentContext.js';
 import { serviceIcons } from './serviceIcons';
 import BookingBar from './BookingBar.jsx';
+import PoweredBy from './PoweredBy.jsx';
 import { isSafeImageUrl } from './siteContentSchema.js';
 import { isRoomService, roomCards, roomServices } from './siteCatalog.js';
 
@@ -245,6 +246,7 @@ export default function App() {
             <Link to="/admin" style={{ color: 'var(--color-primary)', marginRight: '1rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Lock size={16} /> Panel Admin
             </Link>
+            <PoweredBy tone="dark" />
           </div>
         </div>
       </footer>

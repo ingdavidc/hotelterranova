@@ -8,6 +8,7 @@ import {
 import {
   MODULES, PROFILES, PROFILE_IDS, canAccess, homePath, loadProfile, moduleForPath, navigationFor, resolveProfile, saveProfile,
 } from './roles.js';
+import PoweredBy from '../PoweredBy.jsx';
 import ReservationAlerts from './ReservationAlerts.jsx';
 import { useReservationAlerts } from './reservationAlerts.js';
 import './admin.css';
@@ -160,6 +161,7 @@ export default function AdminLayout({ user, signOut, signOutError, cashSession }
           {signOutError && <p className="text-red mb-2" role="alert">{signOutError}</p>}
           {allowed ? <Outlet context={{ profile, user, cashSession: { ...cashSession, signOutError } }} /> : <Navigate to={home} replace />}
         </div>
+        <footer className="admin-credit no-print"><PoweredBy /></footer>
       </main>
     </div>
   );

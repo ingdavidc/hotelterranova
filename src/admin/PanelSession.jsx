@@ -5,6 +5,7 @@ import { sessionEvent, staffRequest } from './staffApi.js';
 import { signOutStep, usesCashSession } from './cashSession.js';
 import { MODULES } from './roles.js';
 import { PASSWORD_MAX, PASSWORD_MIN } from '../../server/validation.js';
+import PoweredBy from '../PoweredBy.jsx';
 import { HumanCheck } from '../HumanCheck.jsx';
 import { useHumanCheck } from '../humanCheck.js';
 import './admin.css';
@@ -243,6 +244,7 @@ export default function PanelSession({ children }) {
           />
         )}
         {signOutError && <p className="text-red mt-2" role="alert">{signOutError}</p>}
+        <footer className="admin-credit"><PoweredBy /></footer>
       </section>
     </main>
   );

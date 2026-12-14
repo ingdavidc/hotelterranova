@@ -1,5 +1,13 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Crédito «Powered by» DC Telemática
+
+- **Tarea y rama** · Pedido del dueño durante extender-cambiar, en la misma rama.
+- **Archivos** · src/PoweredBy.jsx, public/dc-telematica-dark.png y dc-telematica-light.png, src/App.jsx, index.css, src/admin/AdminLayout.jsx, PanelSession.jsx y admin.css.
+- **Cambio** · Crédito con enlace a www.dctelematica.com en pestaña nueva en el pie del sitio (logo para fondo oscuro), el pie del panel y el ingreso (logo para fondo claro). No va en el menú verde: el rojo de la marca quedaba en 3:1. No se imprime.
+- **Pruebas** · Las de la entrega anterior y revisión visual en computador y celular.
+- **Reversión** · git revert del commit.
+
 ## 2026-12-14 · Extender la estadía y cambiar de habitación
 
 - **Tarea y rama** · extender-cambiar en claude/extender-cambiar, sobre 78ae7a4. Pedido del dueño.
