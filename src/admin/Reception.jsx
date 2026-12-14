@@ -62,14 +62,14 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [wantsShort, setWantsShort] = useState(false);
   const shortPrice = hotel?.prices.short_stay ?? 0;
   const shortStay = live && !reservation && wantsShort && shortPrice > 0;
-  const checkoutDate = shortStay ? hotel.tomorrow : pickedDate;
+  const checkoutDate = shortStay ? hotel.firstCheckOut : pickedDate;
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [transactionCode, setTransactionCode] = useState('');
   // En la operación persistente una reserva conserva su tarifa; la llegada directa sugiere
   // la del catálogo y admite escribir el total acordado.
   const directRoom = live ? rooms.find(r => String(r.id) === selectedRoom) : null;
-  const nights = live && checkoutDate ? Math.round((Date.parse(checkoutDate) - Date.parse(hotel.today)) / 86400000) : 0;
+  const nights = live && checkoutDate ? Math.round((Date.parse(checkoutDate) - Date.parse(hotel.arrivalDate)) / 86400000) : 0;
   const suggested = directRoom && nights > 0 ? (shortStay ? shortPrice : directRoom.nightlyRate * nights) : 0;
   const [agreedText, setAgreedText] = useState(null); // null: usar el sugerido
   const agreed = shortStay || agreedText === null ? suggested : parseCopAmount(agreedText) ?? 0;
@@ -77,7 +77,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [companions, setCompanions] = useState([]); // [{name: '', idType: 'CC', idNumber: ''}]
   // Con reserva se suman solo las personas que superan las que ya se cotizaron.
   const addedCompanions = reservation
-    ? companionsTotal(hotel.prices, 1 + companions.length - (reservation.guests - 1), hotel.nightsLeft(reservation.checkOut)) : 0;
+    ? companionsTotal(hotel.prices, 1 + companions.length - (reservation.guests - 1), hotel.nightsLeft(reservation.checkOut, reservation.checkIn)) : 0;
   const due = reservation ? reservation.due + addedCompanions : (suggested && agreed <= 90000000000 ? agreed : 0);
   const editableAmount = !live || (!reservation && !shortStay && suggested > 0);
   // Adicionales de la llegada directa. Una reserva ya trae los suyos dentro de su saldo.
@@ -694,10 +694,13 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 className="admin-input" 
                 value={checkoutDate}
                 onChange={(e) => { setCheckoutDate(e.target.value); setAgreedText(null); }}
-                min={hotel?.tomorrow}
+                min={hotel?.firstCheckOut}
                 disabled={shortStay}
                 required
               />
+              {live && !shortStay && hotel.arrivalDate < hotel.today && (
+                <p className="text-sm text-gray">Llegada de madrugada: cuenta la noche en curso. Por una noche, sale hoy a la 1 p. m.</p>
+              )}
             </div>
             <ExtrasPicker prices={directRoom?.extraPrices} selected={selectedExtras} onChange={setSelectedExtras} />
             </>}

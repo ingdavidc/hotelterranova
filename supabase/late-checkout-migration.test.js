@@ -26,6 +26,9 @@ for (const skipped of [[], optional]) {
     const day = async n => (await db.query("select to_char((now() at time zone 'America/Bogota')::date + $1::int, 'YYYY-MM-DD') as d", [n])).rows[0].d;
     // La prueba fija la noche en curso: 'hoy + n' equivale a estar antes o después de la 1 p. m.
     const night = async n => db.exec(`create or replace function terranova.night_date() returns date language sql stable set search_path = '' as $f$ select (now() at time zone 'America/Bogota')::date + ${n} $f$`);
+    // Igual con la llegada: 0 de día, -1 de madrugada. Así la prueba no depende de la hora en que corre.
+    const arrival = async n => db.exec(`create or replace function terranova.arrival_date() returns date language sql stable set search_path = '' as $f$ select (now() at time zone 'America/Bogota')::date + ${n} $f$`);
+    await arrival(0);
     await db.query('insert into auth.users values ($1, $2)', [admin.auth, 'admin@example.com']);
     await rpc('terranova_team', 'bootstrap_admin', { authId: admin.auth, name: 'Persona Ficticia', username: 'admin' }, null);
     await rpc('terranova_team', 'session_start', { authId: admin.auth });
@@ -104,6 +107,48 @@ for (const skipped of [[], optional]) {
       const { events } = await rpc('terranova_team', 'audit_list');
       const entry = events.find(item => item.action === 'stay.late_waived');
       assert.match(entry.targetName, /^Hab\. \d+ · 1 día\(s\) · \$80000 · Salió a tiempo, registro tardío$/);
+    });
+
+    await t.test('de madrugada y sin reserva, una noche termina ese mismo día', async () => {
+      for (const [at, expected] of [['2026-12-14 00:30', '2026-12-13'], ['2026-12-14 03:00', '2026-12-13'], ['2026-12-14 05:59', '2026-12-13'], ['2026-12-14 06:00', '2026-12-14'], ['2026-12-14 22:00', '2026-12-14']]) {
+        const { rows } = await db.query("select to_char(terranova.arrival_at(($1 || '-05')::timestamptz), 'YYYY-MM-DD') as d", [at]);
+        assert.equal(rows[0].d, expected, at);
+      }
+      await night(-1);
+      await arrival(0);
+      await rpc('terranova_prices', 'save', write({ prices: { short_stay: 30000, companion: 20000 } }));
+      await assert.rejects(arrive(0, 80000), { code: 'PT400' });
+      await arrival(-1);
+      assert.equal((await rpc('terranova_operations', 'board')).arrivalDate, await day(-1));
+      await assert.rejects(arrive(-1, 80000), { code: 'PT400' });
+      const id = await arrive(0, 80000);
+      const stay = (await rpc('terranova_operations', 'board')).stays.find(item => item.id === id);
+      assert.deepEqual([stay.checkIn, stay.checkOut], [await day(-1), await day(0)]);
+      assert.deepEqual((await record(id)).late, { nights: 0, amount: 0 });
+      const { rows } = await db.query('select concept from terranova.cash_charges where folio_id = $1', [stay.account.id]);
+      assert.match(rows[0].concept, /1 noche\(s\)$/);
+      // Otro huésped toma la misma habitación esa madrugada, cuando el primero ya salió.
+      await rpc('terranova_reception', 'departure', write({ stayId: id, returned: {}, ...pay(80000) }));
+      await rpc('terranova_operations', 'room_clean', write({ roomId: stay.roomId, status: 'clean' }));
+      const again = await rpc('terranova_reception', 'arrival', write({ direct: { roomId: stay.roomId, checkOut: await day(1), expectedNightlyRate: 80000, agreedTotal: 160000 }, holder, companions: [], inventory }));
+      await night(0);
+      assert.deepEqual((await record(again.id)).late, { nights: 0, amount: 0 });
+      await night(1);
+      assert.deepEqual((await record(again.id)).late, { nights: 1, amount: 80000 });
+    });
+
+    await t.test('un rato y un acompañante de madrugada cuentan la noche en curso', async () => {
+      await night(-1);
+      const enter = async (checkOut, extra) => rpc('terranova_reception', 'arrival', write({ direct: { roomId: await room(), checkOut, expectedNightlyRate: 80000, ...extra }, holder, companions: [], inventory }));
+      await assert.rejects(enter(await day(1), { agreedTotal: 30000, shortStay: true }), { code: 'PT409' });
+      const short = await enter(await day(0), { agreedTotal: 30000, shortStay: true });
+      assert.equal((await record(short.id)).shortStay.price, 30000);
+      await night(0);
+      assert.deepEqual((await record(short.id)).late, { nights: 1, amount: 80000 });
+      const { id } = await enter(await day(1), { agreedTotal: 160000 });
+      const { folioId } = await rpc('terranova_reception', 'companion_add', write({ stayId: id, expectedPrice: 20000, companion: { name: 'Persona Dos', idType: 'CC', idNumber: '00001' } }));
+      const { rows } = await db.query('select amount::int from terranova.cash_charges where folio_id = $1 order by id desc limit 1', [folioId]);
+      assert.equal(rows[0].amount, 40000);
     });
 
     await t.test('las funciones internas no se exponen', async () => {

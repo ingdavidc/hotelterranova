@@ -1,5 +1,14 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Huésped sin reserva que llega de madrugada
+
+- **Tarea y rama** · llegada-madrugada en claude/llegada-madrugada, sobre 5b1220c. Regla del dueño: si llega a las 3 a. m. paga una noche y sale ese mismo día a la 1 p. m.
+- **Archivos** · supabase/migrations/20261214233000_dawn_arrival.sql, supabase/late-checkout-migration.test.js, src/admin/receptionHotel.js y su prueba, Reception.jsx y README.md.
+- **Cambio** · Una llegada directa antes de las 6 a. m. cuenta la noche en curso, también en ratos y acompañantes. La habitación que dejó un huésped esa madrugada se puede volver a ocupar. La hora límite está en terranova.arrival_at y falta que el dueño la confirme.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios.
+- **Publicación** · Primero el código y después la migración, que exige la de salida a la 1 p. m.
+- **Reversión** · git revert del commit. En Supabase basta redefinir terranova.arrival_at con intervalo de 0 horas.
+
 ## 2026-12-14 · Salida a la 1 p. m. y cobro del día de más
 
 - **Tarea y rama** · salida-una-pm en claude/salida-una-pm, sobre 5ccbf47. Regla del dueño: sin importar la hora de llegada se entrega a la 1 p. m.; si se pasa, cuenta otro día.

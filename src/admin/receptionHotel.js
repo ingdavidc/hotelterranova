@@ -36,7 +36,10 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
   };
 
   const prices = (catalog ?? records)?.servicePrices ?? {};
-  const nightsLeft = checkOut => Math.max(1, Math.round((Date.parse(checkOut) - Date.parse(board.today)) / 86400000));
+  // De madrugada la primera noche es la que ya está en curso; el servidor decide hasta qué hora.
+  const arrivalDate = board.arrivalDate ?? board.today;
+  const nightsLeft = (checkOut, checkIn = arrivalDate) => Math.max(1,
+    Math.round((Date.parse(checkOut) - Math.max(Date.parse(checkIn), Date.parse(arrivalDate))) / 86400000));
 
   // Noches que el huésped lleva de más desde la salida prevista.
   const lateNights = checkOut => Math.max(0, Math.round((Date.parse(board.today) - Date.parse(checkOut)) / 86400000));
@@ -66,7 +69,7 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       // Lo que se cobrará al salir: el saldo, lo que falta si el rato venció y los días de más.
       due: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0) + (detail?.late?.amount ?? 0)),
       dueWithoutLate: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0)),
-      companionNights: nightsLeft(stay.checkOut),
+      companionNights: nightsLeft(stay.checkOut, stay.checkIn),
       wifiPin: record?.wifiPin ?? null,
       inventory: record?.inventory ?? null,
       guestDetails: record?.holder ?? null,
@@ -89,7 +92,8 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
 
   return {
     today: board.today,
-    tomorrow: nextDay(board.today),
+    arrivalDate,
+    firstCheckOut: nextDay(arrivalDate),
     canPay: Boolean(board.shift?.canOperate),
     prices,
     nightsLeft,
