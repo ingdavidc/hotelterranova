@@ -56,5 +56,7 @@ test('el contacto sale de la ficha y lo que falta se omite', () => {
   const contact = siteContact({ receptionPhone: '300 000 0000', address: 'Calle Ficticia # 1', city: 'Saravena' });
   assert.equal(contact.tel, '+573000000000');
   assert.ok(contact.mapUrl.endsWith(encodeURIComponent('Hotel Terranova, Calle Ficticia # 1, Saravena')));
+  const policies = siteContact({ policies: { cancellation: ' Un día antes ' } });
+  assert.deepEqual([policies.cancellation, policies.reservation, siteContact(null).cancellation], ['Un día antes', '', '']);
   assert.deepEqual([siteContact(null).tel, siteContact().phone, siteContact().address], ['', '', '']);
 });

@@ -326,6 +326,7 @@ button {
 /* HERO SECTION */
 .hero {
   position: relative;
+  overflow-x: clip;
   height: 100vh;
   display: flex;
   align-items: center;
@@ -918,39 +919,6 @@ button {
 
 .footer__list a:hover {
   color: var(--color-primary);
-}
-
-.newsletter-form {
-  display: flex;
-  margin-top: 1rem;
-}
-
-.newsletter-form input {
-  background-color: var(--color-dark-surface);
-  border: 1px solid rgba(255,255,255,0.1);
-  color: #fff;
-  padding: 0.8rem 1rem;
-  width: 100%;
-  font-family: var(--font-sans);
-}
-
-.newsletter-form input:focus {
-  outline: none;
-  border-color: var(--color-primary);
-}
-
-.newsletter-form button {
-  background-color: var(--color-primary);
-  color: #fff;
-  padding: 0 1rem;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  transition: background-color var(--transition-fast);
-}
-
-.newsletter-form button:hover {
-  background-color: var(--color-primary-hover);
 }
 
 .footer__bottom {

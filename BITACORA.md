@@ -1,5 +1,17 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Auditoría general y correcciones
+
+- **Tarea y rama** · auditoria en claude/auditoria, sobre bba074b. Pedido del dueño.
+- **Archivos** · supabase/migrations/20261214210000_audit_fixes.sql y su prueba, functions/_shared/team-gateway.js, login-guard.test.js y team-gateway.test.js, bot/src/hotel-link.js, vite.config.js, .gitignore, package-lock.json, index.html, src/ErrorBoundary.jsx, Root.jsx, App.jsx, BookingBar.jsx, siteCatalog.js y su prueba, index.css, src/admin/receptionHotel.js, Reception.jsx, HotelOperations.jsx y README.md.
+- **Seguridad** · Límite de intentos de ingreso y cambio de clave por origen y cuenta. El servidor de desarrollo deja de exponerse a la red local. Dependencias del panel sin avisos conocidos en npm audit. En el bot quedan 8 moderados, cuyo arreglo exige una versión mayor de firebase-admin.
+- **Integridad** · Una habitación cuyo huésped debió salir antes de hoy y sigue registrado no se ofrece para hoy. Los mensajes del personal sin enviar por más de 24 horas se marcan como fallidos. El bot limpia caracteres que el panel rechazaba.
+- **Interfaz** · Aviso de salidas vencidas y de noches no cobradas. Pantalla de respaldo ante fallos. Se retiran enlaces sin destino y el boletín que no guardaba nada. Políticas desde los ajustes del asistente y foto real de la fachada.
+- **Pruebas** · npm test, npm run lint, npm run build, pruebas del bot, git diff --check y recorrido en Edge con datos ficticios. Sin verificar: WhatsApp, Gemini y límite de ingreso en el entorno real.
+- **Pendiente** · Extender estadía y cambiar habitación, llegada después de medianoche, Turnstile, RNT en la web y retención de datos personales.
+- **Publicación** · Migración en Supabase y después el código. Al revés el código también funciona, sin límite de ingreso.
+- **Reversión** · git revert del commit. La migración puede quedar aplicada.
+
 ## 2026-12-14 · Elegir qué habitaciones se publican en la web
 
 - **Tarea y rama** · habitaciones-web en claude/habitaciones-web, sobre 3b26467. Pedido del dueño: la casilla «Reserva en línea» solo existía en la demostración y no tenía efecto.

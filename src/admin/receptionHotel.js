@@ -35,6 +35,9 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
   const prices = (catalog ?? records)?.servicePrices ?? {};
   const nightsLeft = checkOut => Math.max(1, Math.round((Date.parse(checkOut) - Date.parse(board.today)) / 86400000));
 
+  // Noches que el huésped lleva de más desde la salida prevista.
+  const lateNights = checkOut => Math.max(0, Math.round((Date.parse(board.today) - Date.parse(checkOut)) / 86400000));
+
   const stays = board.stays.map(stay => {
     const detail = records?.stays.find(entry => entry.stayId === stay.id);
     const saved = detail?.record ?? null;
@@ -47,6 +50,7 @@ export function receptionHotel({ board, catalog, records, send, refresh }) {
       status: 'ocupada',
       guest: record?.holder.name ?? stay.guestName,
       checkout: stay.checkOut,
+      lateNights: lateNights(stay.checkOut),
       checkinDate: stay.checkedInAt,
       account: stay.account,
       amountPaid: money(stay.account.paid),

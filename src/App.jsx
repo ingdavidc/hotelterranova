@@ -76,7 +76,7 @@ export default function App() {
             <a href="#contacto" className="nav-link">Contacto</a>
             <button type="button" className="btn btn--primary header__btn" onClick={goToBooking}>Reservar</button>
           </nav>
-          <button className="header__menu-btn" onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
+          <button className="header__menu-btn" aria-label={isMobileMenuOpen ? 'Cerrar menú' : 'Abrir menú'} aria-expanded={isMobileMenuOpen} onClick={() => setIsMobileMenuOpen(!isMobileMenuOpen)}>
             {isMobileMenuOpen ? <X size={28} /> : <Menu size={28} />}
           </button>
         </div>
@@ -120,13 +120,10 @@ export default function App() {
             {aboutContent.paragraphs.map((p, index) => (
               <p key={index} className="section-desc">{p}</p>
             ))}
-            <button className="btn-text">
-              {aboutContent.buttonText || 'Conoce nuestra historia'} <ChevronRight size={18} />
-            </button>
           </div>
           <div className="about__image-wrapper">
             <div className="about__image-accent"></div>
-            <img src="https://images.unsplash.com/photo-1582719478250-c89cae4dc85b?ixlib=rb-4.0.3&auto=format&fit=crop&w=800&q=80" alt="Recepción Hotel Terranova" className="about__image" />
+            <img src="/gallery-1.jpeg" alt="Fachada del Hotel Terranova" loading="lazy" className="about__image" />
           </div>
         </div>
       </section>
@@ -230,17 +227,17 @@ export default function App() {
               <li><a href="#el-hotel">Sobre Nosotros</a></li>
               <li><a href="#habitaciones">Habitaciones</a></li>
               <li><a href="#servicios">Servicios</a></li>
-              <li><a href="#">Políticas de Cancelación</a></li>
             </ul>
           </div>
-          <div className="footer__newsletter">
-            <h4 className="footer__title">Boletín</h4>
-            <p>Suscríbete para recibir ofertas exclusivas.</p>
-            <div className="newsletter-form">
-              <input type="email" placeholder="Tu correo electrónico" />
-              <button><ChevronRight size={20} /></button>
+          {(contact.reservation || contact.cancellation) && (
+            <div>
+              <h4 className="footer__title">Políticas</h4>
+              <ul className="footer__list">
+                {contact.reservation && <li style={{ whiteSpace: 'pre-line' }}>{'Reserva: ' + contact.reservation}</li>}
+                {contact.cancellation && <li style={{ whiteSpace: 'pre-line' }}>{'Cancelación: ' + contact.cancellation}</li>}
+              </ul>
             </div>
-          </div>
+          )}
         </div>
         <div className="footer__bottom">
           <p>&copy; {new Date().getFullYear()} Hotel Terranova Saravena. Todos los derechos reservados.</p>
@@ -248,8 +245,6 @@ export default function App() {
             <Link to="/admin" style={{ color: 'var(--color-primary)', marginRight: '1rem', fontWeight: '600', display: 'flex', alignItems: 'center', gap: '0.5rem' }}>
               <Lock size={16} /> Panel Admin
             </Link>
-            <a href="#">Facebook</a>
-            <a href="#">Instagram</a>
           </div>
         </div>
       </footer>
@@ -257,18 +252,18 @@ export default function App() {
       {/* MODAL DE GALERÍA DE HABITACIONES */}
       {selectedGalleryRoom && selectedGalleryRoom.images && (
         <div className="gallery-modal">
-          <button className="gallery-modal-close" onClick={() => setSelectedGalleryRoom(null)}>
+          <button className="gallery-modal-close" aria-label="Cerrar fotos" onClick={() => setSelectedGalleryRoom(null)}>
             <X size={32} />
           </button>
           
           <div className="gallery-modal-content">
-            <button className="gallery-nav-btn prev-btn" onClick={prevImage}><ChevronLeft size={36} /></button>
+            <button className="gallery-nav-btn prev-btn" aria-label="Foto anterior" onClick={prevImage}><ChevronLeft size={36} /></button>
             <div className="gallery-image-container">
               <img src={selectedGalleryRoom.images[currentImageIndex]} alt={`Foto ${currentImageIndex + 1} de ${selectedGalleryRoom.title}`} />
               <div className="gallery-counter">{currentImageIndex + 1} / {selectedGalleryRoom.images.length}</div>
               <h3 className="gallery-title">{selectedGalleryRoom.title}</h3>
             </div>
-            <button className="gallery-nav-btn next-btn" onClick={nextImage}><ChevronRight size={36} /></button>
+            <button className="gallery-nav-btn next-btn" aria-label="Foto siguiente" onClick={nextImage}><ChevronRight size={36} /></button>
           </div>
         </div>
       )}
@@ -276,12 +271,6 @@ export default function App() {
       <div className="floating-social-bar">
         <a href="https://wa.me/573126906961" target="_blank" rel="noreferrer" className="social-btn whatsapp-btn" title="WhatsApp">
           <MessageCircle size={24} />
-        </a>
-        <a href="#" target="_blank" rel="noreferrer" className="social-btn facebook-btn" title="Facebook">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M18 2h-3a5 5 0 0 0-5 5v3H7v4h3v8h4v-8h3l1-4h-4V7a1 1 0 0 1 1-1h3z"></path></svg>
-        </a>
-        <a href="#" target="_blank" rel="noreferrer" className="social-btn instagram-btn" title="Instagram">
-          <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><rect x="2" y="2" width="20" height="20" rx="5" ry="5"></rect><path d="M16 11.37A4 4 0 1 1 12.63 8 4 4 0 0 1 16 11.37z"></path><line x1="17.5" y1="6.5" x2="17.51" y2="6.5"></line></svg>
         </a>
         <a href={contact.mapUrl} target="_blank" rel="noreferrer" className="social-btn location-btn" title="Ubicación">
           <MapPin size={24} />

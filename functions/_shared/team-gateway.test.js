@@ -34,6 +34,7 @@ function transport(responder) {
 }
 
 const rpcResult = data => Response.json(data);
+const isGuard = step => step.path === '/rest/v1/rpc/terranova_login_guard';
 
 test('sin configuración la API devuelve un error y el panel no cae en modo demostración', async () => {
   const request = prepareRequest('/api/session');
@@ -45,6 +46,7 @@ test('sin configuración la API devuelve un error y el panel no cae en modo demo
 
 test('login valida la identidad en Auth y emite una cookie opaca del mismo sitio', async () => {
   const fake = transport(step => {
+    if (isGuard(step)) return rpcResult({ ok: true });
     if (step.body?.p_op === 'login_lookup') return rpcResult({ authEmail: 'demo@example.com', authId: AUTH_ID });
     if (step.path === '/auth/v1/token') return rpcResult({ user: { id: AUTH_ID }, access_token: 'fixture-private-token' });
     if (step.body?.p_op === 'session_start') return rpcResult({ user: { name: 'Ejemplo Aseo', role: 'housekeeping' } });
@@ -58,17 +60,19 @@ test('login valida la identidad en Auth y emite una cookie opaca del mismo sitio
   assert.match(cookie, /^__Host-terranova_session=[a-f0-9]{64}; Secure; HttpOnly; SameSite=Strict; Path=\//);
   assert.doesNotMatch(JSON.stringify(await response.json()), /fixture-private-token/);
   const raw = cookie.split('=')[1].split(';')[0];
-  const hash = fake.calls[2].body.p_token;
+  const steps = fake.calls.filter(step => !isGuard(step));
+  const hash = steps[2].body.p_token;
   assert.match(hash, /^[a-f0-9]{64}$/);
   assert.notEqual(raw, hash);
-  assert.equal(fake.calls[0].body.p_data.username, 'aseo.demo');
-  assert.equal(fake.calls[0].headers.apikey, ENV.SUPABASE_SECRET_KEY);
-  assert.equal(fake.calls[1].headers.apikey, ENV.SUPABASE_PUBLISHABLE_KEY);
-  assert.equal(fake.calls[2].headers.Authorization, undefined);
+  assert.equal(steps[0].body.p_data.username, 'aseo.demo');
+  assert.equal(steps[0].headers.apikey, ENV.SUPABASE_SECRET_KEY);
+  assert.equal(steps[1].headers.apikey, ENV.SUPABASE_PUBLISHABLE_KEY);
+  assert.equal(steps[2].headers.Authorization, undefined);
 });
 
 test('el cambio de contraseña exige el token de Auth del titular y conserva el contrato de sesión', async () => {
   const fake = transport(step => {
+    if (isGuard(step)) return rpcResult({ ok: true });
     if (step.body?.p_op === 'password_context') return rpcResult({ authEmail: 'demo@example.com', authId: AUTH_ID });
     if (step.path === '/auth/v1/token') return rpcResult({ user: { id: AUTH_ID }, access_token: 'fixture-user-token' });
     if (step.path === '/auth/v1/user') {
@@ -84,7 +88,9 @@ test('el cambio de contraseña exige el token de Auth del titular y conserva el 
   }), ENV, fake.send);
   assert.equal(response.status, 200);
   assert.deepEqual(await response.json(), { user: { mustChangePassword: false } });
-  assert.equal(fake.calls[0].body.p_token, fake.calls[3].body.p_token);
+  const ops = fake.calls.filter(step => step.path === '/rest/v1/rpc/terranova_team');
+  assert.deepEqual(ops.map(step => step.body.p_op), ['password_context', 'password_complete']);
+  assert.equal(ops[0].body.p_token, ops[1].body.p_token);
 });
 
 test('el alta y la contraseña personal validan el mínimo antes de enviar credenciales a Auth', async () => {
@@ -156,7 +162,7 @@ test('una redirección del proveedor se rechaza sin reenviar claves ni leer el c
   assert.equal(response.status, 503);
   assert.deepEqual(await response.json(), { error: 'El servicio de personal no está disponible.' });
   assert.equal(seen.length, 1);
-  assert.equal(seen[0].address, ENV.SUPABASE_URL + '/rest/v1/rpc/terranova_team');
+  assert.equal(seen[0].address, ENV.SUPABASE_URL + '/rest/v1/rpc/terranova_login_guard');
   assert.equal(seen[0].options.redirect, 'manual');
   assert.equal(seen[0].options.headers.apikey, ENV.SUPABASE_SECRET_KEY);
   assert.equal(redirect.bodyUsed, false);

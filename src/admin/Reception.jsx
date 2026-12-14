@@ -413,6 +413,9 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       <strong className="text-sm">+ {money(checkoutRoom.shortStay.overstayDue)}</strong>
                     </div>
                   )}
+                  {live && checkoutRoom.lateNights > 0 && (
+                    <p className="text-sm text-red" role="note">La salida era el {checkoutRoom.checkout}. El saldo no incluye {checkoutRoom.lateNights} noche(s) de más: si va a cobrarlas, ciérrelo y agréguelas en Consumo.</p>
+                  )}
                   {live && checkoutRoom.account.balance < 0 && <p className="text-sm text-red">Hay saldo a favor: gestione la devolución en Caja antes de la salida.</p>}
                   {live && coPending > 0 && !hotel.canPay && <p className="text-sm text-red">Para cobrar, abra su turno en Caja.</p>}
                 </div>
@@ -911,7 +914,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                         <p><span className={room.shortStay.msLeft > 0 ? 'tag is-info' : 'tag is-bad'}>
                           {room.shortStay.msLeft > 0 ? `Rato hasta las ${clock.format(new Date(room.shortStay.endsAt))}` : 'Superó las 3 horas: estadía completa'}
                         </span></p>
-                      ) : <p>Salida: {room.checkout}</p>}
+                      ) : <p>Salida: {room.checkout}{room.lateNights > 0 && <> <span className="tag is-bad">Vencida hace {room.lateNights} noche(s)</span></>}</p>}
                       <p className="stay-wifi">
                         {room.wifiPin ? `PIN WiFi: ${room.wifiPin}` : 'Sin ficha de ingreso: datos, inventario y PIN no entregados.'}
                       </p>
@@ -962,7 +965,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       <Printer size={16} aria-hidden="true" /> Imprimir
                     </button>
                     <a
-                      href={room.guestDetails?.phone ? `https://wa.me/${room.guestDetails.phoneCode.replace('+', '')}${room.guestDetails.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
+                      href={room.guestDetails?.phone ? `https://wa.me/${(room.guestDetails.phoneCode || '').replace(/\D/g, '')}${room.guestDetails.phone.replace(/\D/g, '')}?text=${encodeURIComponent(`¡Hola ${room.guest}! Bienvenido al Hotel Terranova. Nos alegra tenerte aquí. Tu habitación es la ${room.id}.\n\nComo beneficio exclusivo, aquí tienes tu PIN para WiFi Ilimitado: *${room.wifiPin}*\n\n¡Disfruta tu estadía!`)}` : '#'}
                       target="_blank"
                       rel="noreferrer"
                       className="admin-btn stay-whatsapp"

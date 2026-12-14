@@ -8,6 +8,8 @@ import { HumanCheck } from './HumanCheck.jsx';
 import { useHumanCheck } from './humanCheck.js';
 
 const today = () => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(new Date());
+/** La salida es al menos un día después de la llegada. */
+const dayAfter = date => new Date(Date.parse(date) + 86400000).toISOString().slice(0, 10);
 const failure = error => error.status === 404
   ? 'La consulta en línea no está disponible en esta demostración local.'
   : error.status ? error.message : 'No pudimos conectar. Revisa tu conexión e intenta de nuevo.';
@@ -110,7 +112,7 @@ export default function BookingBar() {
           <label htmlFor="booking-check-out">Salida</label>
           <div className="input-wrapper">
             <Calendar className="input-icon" size={20} />
-            <input id="booking-check-out" type="date" className="booking-input" required min={form.checkIn || today()}
+            <input id="booking-check-out" type="date" className="booking-input" required min={dayAfter(form.checkIn || today())}
               value={form.checkOut} disabled={sending} onChange={change('checkOut')} />
           </div>
         </div>

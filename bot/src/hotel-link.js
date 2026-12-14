@@ -15,6 +15,11 @@ const TIMEOUT_MS = 8000;
 const SYNC_MS = 4000;
 const MAX_TEXT = 4096;
 
+/** Sin caracteres de control ni emojis partidos: la base rechazaría el mensaje y no llegaría a la Bandeja. */
+const clean = (value, max) => String(value || '').slice(0, max).toWellFormed()
+  // eslint-disable-next-line no-control-regex
+  .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F\u007F]/g, '');
+
 /** Traduce el estado interno de Baileys al del panel. */
 function linkStatus(status) {
   if (status.status === 'connected') return { status: 'connected' };
@@ -103,17 +108,17 @@ function createHotelLink({ baseUrl, token, fetchImpl = globalThis.fetch, syncMs 
 
     /** Registra el mensaje del huésped. Devuelve { id, status, revision, duplicate }. */
     inbound({ chatKey, phone, name, text, externalId }) {
-      const body = String(text || '').trim() || '(Mensaje sin texto: imagen, audio, ubicación u otro)';
+      const body = clean(text, MAX_TEXT).trim() || '(Mensaje sin texto: imagen, audio, ubicación u otro)';
       return call('inbound', {
-        chatKey, phone: /^\d{6,15}$/.test(phone || '') ? phone : '', name: String(name || '').slice(0, 80),
-        text: body.slice(0, MAX_TEXT), externalId: String(externalId).slice(0, 128),
+        chatKey, phone: /^\d{6,15}$/.test(phone || '') ? phone : '', name: clean(name, 80),
+        text: body, externalId: String(externalId).slice(0, 128),
       });
     },
 
     /** ¿Puede el bot enviar esta respuesta? Solo si conserva el chat en la misma revisión. */
     async authorize({ id, revision, body }) {
       const requestId = randomUUID();
-      const data = { id, revision, body: String(body).slice(0, MAX_TEXT), requestId };
+      const data = { id, revision, body: clean(body, MAX_TEXT), requestId };
       try {
         return await call('reply', data);
       } catch (err) {

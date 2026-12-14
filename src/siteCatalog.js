@@ -93,8 +93,10 @@ export function siteContact(settings) {
   const digits = phone.replace(/\D/g, '');
   const address = clean('address');
   const city = clean('city') || 'Saravena';
+  const policy = key => (typeof settings?.policies?.[key] === 'string' ? settings.policies[key].trim() : '');
   return {
     address, city, phone, checkIn: clean('checkIn'), checkOut: clean('checkOut'),
+    reservation: policy('reservation'), cancellation: policy('cancellation'),
     tel: digits.length === 10 ? '+57' + digits : digits ? '+' + digits : '',
     mapUrl: 'https://www.google.com/maps/search/?api=1&query='
       + encodeURIComponent(['Hotel Terranova', address, city].filter(Boolean).join(', ')),

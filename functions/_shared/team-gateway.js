@@ -72,6 +72,17 @@ async function authorizeBot(request, env) {
   if (!given || diff !== 0) throw new HttpError(401, 'El bot no está autorizado.');
 }
 
+/** Origen de la solicitud para los límites. En IPv6 cuenta la red /64: una sola conexión dispone de todas sus direcciones. */
+export function clientNetwork(request) {
+  const ip = request.headers.get('CF-Connecting-IP') || 'sin-ip';
+  if (!ip.includes(':') || ip.includes('.')) return ip;
+  const [head, tail] = ip.toLowerCase().split('::');
+  const start = head ? head.split(':') : [];
+  const end = tail ? tail.split(':') : [];
+  const groups = tail === undefined ? start : [...start, ...Array(Math.max(0, 8 - start.length - end.length)).fill('0'), ...end];
+  return groups.slice(0, 4).map(group => group.replace(/^0+(?=.)/, '')).join(':') + '::/64';
+}
+
 function respond(status, data, headers = {}) {
   return Response.json(data, {
     status,
@@ -164,6 +175,8 @@ export function createProvider(env, transport = fetch) {
       if (data?.code === 'PGRST202') {
         throw Object.assign(new HttpError(503, 'La base del equipo aún requiere aplicar la migración.'), { missingRpc: true });
       }
+      // Sin datos del huésped ni del personal: solo la operación y el código, para el registro de Cloudflare.
+      console.error('[API] Fallo de la base:', rpc, op, data?.code || 'HTTP ' + response.status);
       throw new HttpError(503, 'No se pudo consultar la base de personal.');
     },
 
@@ -292,6 +305,16 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
       return provider.call(op, hash, args, 'terranova_assistant');
     };
+    // Frena la adivinación de claves. Una base sin la migración conserva el ingreso.
+    const loginGuard = async (op, username) => {
+      const client = await hashToken('terranova.login:' + env.SUPABASE_SECRET_KEY + ':' + clientNetwork(request));
+      try {
+        await provider.call(op, null, { client, username }, 'terranova_login_guard');
+      } catch (error) {
+        // Olvidar los intentos tras un ingreso correcto no debe impedirlo.
+        if (!error.missingRpc && op === 'attempt') throw error;
+      }
+    };
     const staffCall = (rpc, op, args) => {
       if (!hash) throw new HttpError(401, 'Inicia sesión para continuar.');
       return provider.call(op, hash, args, rpc);
@@ -310,7 +333,7 @@ export async function handleTeamRequest(request, env, transport = fetch) {
           extras, expectedNightlyRate, expectedExtraPrices, expectedExtrasTotal } = body;
         // No se guarda la IP: solo una huella con espacio de nombres para limitar abusos.
         const clientHash = await hashToken('terranova.stay-request:' + env.SUPABASE_SECRET_KEY + ':'
-          + (request.headers.get('CF-Connecting-IP') || 'sin-ip'));
+          + clientNetwork(request));
         return respond(201, await publicSite('request', {
           requestId, mode, checkIn, checkOut, guests, category, guestName, contact, clientHash,
           // Solo si llega: las solicitudes sin preferencia conservan su huella.
@@ -400,9 +423,11 @@ export async function handleTeamRequest(request, env, transport = fetch) {
         if (typeof body.password !== 'string' || body.password.length === 0 || body.password.length > 128) {
           throw invalidLogin;
         }
+        await loginGuard('attempt', username);
         const account = await call('login_lookup', { username });
         const identity = await provider.signIn(account.authEmail || 'sin-cuenta@terranova.example.com', body.password);
         if (!account.authId || identity?.user?.id !== account.authId) throw invalidLogin;
+        await loginGuard('success', username);
         const newToken = hex(crypto.getRandomValues(new Uint8Array(32)));
         const session = await provider.call('session_start', await hashToken(newToken), { authId: account.authId });
         return respond(200, session, { 'Set-Cookie': sessionCookie(newToken) });
@@ -416,10 +441,13 @@ export async function handleTeamRequest(request, env, transport = fetch) {
           throw badRequest('La contraseña actual no es correcta.');
         }
         if (body.currentPassword === body.newPassword) throw badRequest('La nueva contraseña debe ser distinta de la actual.');
+        const guardKey = 'cuenta:' + account.authId;
+        await loginGuard('attempt', guardKey);
         const identity = await provider.signIn(account.authEmail, body.currentPassword);
         if (identity?.user?.id !== account.authId || !identity.access_token) {
           throw badRequest('La contraseña actual no es correcta.');
         }
+        await loginGuard('success', guardKey);
         await provider.changeIdentity(identity.access_token, body.newPassword);
         return respond(200, await call('password_complete'));
       }
@@ -529,6 +557,7 @@ export async function handleTeamRequest(request, env, transport = fetch) {
     }
   } catch (error) {
     const known = error instanceof HttpError;
+    if (!known) console.error('[API] Error inesperado:', error?.name);
     return respond(known ? error.status : 503, {
       error: known ? error.message : 'El servicio de personal no está disponible.',
     });

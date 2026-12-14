@@ -594,6 +594,8 @@ function Overview({ board }) {
   const balance = owing.reduce((sum, stay) => sum + stay.account.balance, 0);
   const arrivals = (board.arrivals ?? []).filter(item => item.checkIn <= board.today && item.checkOut > board.today).length;
   const dirty = board.rooms.filter(room => room.cleanStatus === 'dirty').length;
+  const leaving = board.stays.filter(stay => stay.checkOut <= board.today);
+  const late = leaving.filter(stay => stay.checkOut < board.today).length;
   return (
     <>
       <DashboardHero date={board.today} title="Tablero del hotel"
@@ -619,6 +621,10 @@ function Overview({ board }) {
           <SectionHeading icon={ListChecks} title="Pendientes" />
           <TodoList items={[
             { to: '/admin/reception', label: 'Llegadas por registrar', count: arrivals, detail: 'Reservas con ingreso para hoy o antes' },
+            {
+              to: '/admin/departures', label: 'Salidas por registrar', count: leaving.length,
+              detail: late ? late + (late === 1 ? ' vencida' : ' vencidas') + ': el huésped sigue registrado' : 'Estadías que terminan hoy',
+            },
             { to: '/admin/housekeeping', label: 'Aseo pendiente', count: dirty, detail: 'Habitaciones por limpiar' },
             {
               to: '/admin/cash', label: 'Cuentas por cobrar en Caja', count: owing.length,
