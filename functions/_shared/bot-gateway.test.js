@@ -97,6 +97,15 @@ test('el router recibe los PIN activos en texto y solo con su clave', async () =
   assert.equal(calls.length, before);
 });
 
+test('publicar una habitación en la web exige sesión y mismo origen', async () => {
+  const body = { mode: 'real', visible: false, id: 99, otro: 1 };
+  const saved = await call('/api/rooms/7/web', { method: 'PATCH', body, headers: { Cookie: COOKIE, Origin: ORIGIN } });
+  assert.match(saved.calls[0].address, /\/rpc\/terranova_room_web$/);
+  assert.deepEqual([saved.calls[0].p_op, saved.calls[0].p_data], ['save', { mode: 'real', visible: false, id: 7 }]);
+  assert.equal((await call('/api/rooms/7/web', { method: 'PATCH', body, headers: { Origin: ORIGIN } })).status, 401);
+  assert.equal((await call('/api/rooms/7/web', { method: 'PATCH', body, headers: { Cookie: COOKIE } })).status, 403);
+});
+
 test('proponer reserva usa la clave del bot; verlas exige sesión', async () => {
   const proposed = await call('/api/bot', { body: { op: 'propose', id: 4, guests: 2 }, headers: asBot() });
   assert.match(proposed.calls[0].address, /\/rpc\/terranova_proposals$/);

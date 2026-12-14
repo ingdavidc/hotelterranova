@@ -1,5 +1,14 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Elegir qué habitaciones se publican en la web
+
+- **Tarea y rama** · habitaciones-web en claude/habitaciones-web, sobre 3b26467. Pedido del dueño: la casilla «Reserva en línea» solo existía en la demostración y no tenía efecto.
+- **Archivos** · supabase/migrations/20261214180000_room_web.sql, supabase/room-web-migration.test.js, functions/_shared/team-gateway.js y bot-gateway.test.js, src/admin/HotelOperations.jsx, SiteManager.jsx, operations.css y README.md.
+- **Cambio** · Columna rooms.web_visible, publicada por defecto. Casilla por habitación con guardado inmediato (PATCH /api/rooms/:id/web, solo Administración). La web, el catálogo y el bot solo cuentan las publicadas. Recepción no cambia y puede confirmar una solicitud en una oculta.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios.
+- **Publicación** · Migración en Supabase y después el código. Al revés también es seguro: la casilla no aparece.
+- **Reversión** · git revert del commit. Para publicar todo de nuevo: update terranova.rooms set web_visible = true where not web_visible.
+
 ## 2026-12-14 · Habitaciones agrupadas por piso
 
 - **Tarea y rama** · pisos en claude/pisos, sobre ad5e3c7. Pedido del dueño: las que empiezan por 2 son segundo piso, por 3 tercero, y así.

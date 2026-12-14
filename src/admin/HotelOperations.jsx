@@ -412,8 +412,41 @@ function Cleaning({ board, open, pending }) {
   );
 }
 
+/** Publica u oculta la habitación en la web y en el bot. Se guarda al marcar. */
+function WebSwitch({ room, visible, mode, onSaved }) {
+  const [status, setStatus] = useState({ busy: false, error: '' });
+  const save = async event => {
+    const next = event.target.checked;
+    setStatus({ busy: true, error: '' });
+    try {
+      await staffRequest('/rooms/' + room.id + '/web', { method: 'PATCH', body: { mode, visible: next } });
+      onSaved(room.id, next);
+      setStatus({ busy: false, error: '' });
+    } catch (error) {
+      setStatus({ busy: false, error: error.message });
+    }
+  };
+  return (
+    <>
+      <label className="check-line">
+        <input type="checkbox" checked={visible} disabled={status.busy} onChange={save}
+          aria-label={'Publicar la Hab. ' + room.code + ' en la web'} />
+        <span>Publicar en la web{!visible && <span className="tag is-bad">Oculta</span>}</span>
+      </label>
+      {visible && !room.active && <p className="text-gray">No aparece mientras esté fuera de servicio.</p>}
+      {status.error && <p className="text-red" role="alert">{status.error}</p>}
+    </>
+  );
+}
+
 function Rooms({ board, user, open, version }) {
   const resource = useStaffResource('/rooms?v=' + version);
+  // Lo recién marcado se ve sin volver a cargar la lista.
+  const [published, setPublished] = useState({});
+  const isVisible = room => published[room.id] ?? room.webVisible;
+  const rooms = resource.data?.rooms ?? [];
+  // Sin la migración la base no informa el dato y la casilla no se ofrece.
+  const hasWeb = user.role === 'admin' && rooms.some(room => typeof room.webVisible === 'boolean');
   // Sin la migración de servicios la base los ignoraría: no se ofrecen hasta que los admita.
   const hasAmenities = Boolean(resource.data?.amenityOptions);
   const fields = [
@@ -456,12 +489,16 @@ function Rooms({ board, user, open, version }) {
         {user.role === 'admin' && (
           <p className="mb-3">Desayuno, aire acondicionado, jacuzzi, acompañantes y rato de 3 horas valen lo mismo en todas las habitaciones: se cambian en <Link className="admin-text-link" to="/admin/prices">Precios</Link>.</p>
         )}
+        {hasWeb && (
+          <p className="mb-3" role="status"><strong>{rooms.filter(room => room.active && isVisible(room)).length} de {rooms.length} habitaciones publicadas en la web.</strong> Las
+            ocultas tampoco las ofrece el bot de WhatsApp; Recepción puede seguir usándolas.</p>
+        )}
         {resource.error && <p className="text-red" role="alert">{resource.error}</p>}
         {!resource.data && !resource.error && <p role="status">Cargando habitaciones…</p>}
         {resource.data?.rooms.length === 0 && (
           <EmptyState icon={BedDouble} title="Aún no hay habitaciones">Usa «Nueva habitación» para registrar la primera.</EmptyState>
         )}
-        <FloorList rooms={resource.data?.rooms ?? []} className="staff-grid">
+        <FloorList rooms={rooms} className="staff-grid">
           {room => (
             <li className={`staff-card ${room.active ? '' : 'is-muted'}`} key={room.id}>
               <div className="card-top">
@@ -472,6 +509,8 @@ function Rooms({ board, user, open, version }) {
               <p>Capacidad: {room.capacity} personas</p>
               <Amenities list={room.amenities} />
               <ExtraPrices prices={offeredExtras(room)} />
+              {hasWeb && <WebSwitch room={room} visible={isVisible(room)} mode={board.example ? 'example' : 'real'}
+                onSaved={(id, visible) => setPublished(current => ({ ...current, [id]: visible }))} />}
               {user.role === 'admin' && <button type="button" className="admin-btn" onClick={() => edit(room)}>Editar</button>}
             </li>
           )}

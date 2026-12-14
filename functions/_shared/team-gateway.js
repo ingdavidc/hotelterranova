@@ -491,6 +491,10 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       case 'POST /api/service-prices':
         return respond(200, await staffCall('terranova_prices', 'save', body));
       default: {
+        const webRoomId = method === 'PATCH' && /^\/api\/rooms\/(\d{1,9})\/web$/.exec(route)?.[1];
+        if (webRoomId) {
+          return respond(200, await staffCall('terranova_room_web', 'save', { mode: body.mode, visible: body.visible, id: Number(webRoomId) }));
+        }
         const roomId = method === 'PATCH' && /^\/api\/rooms\/(\d{1,9})$/.exec(route)?.[1];
         if (roomId) return respond(200, await reservations('room_update', { ...body, id: Number(roomId) }));
         const cancelId = method === 'POST' && /^\/api\/reservations\/(\d{1,9})\/cancel$/.exec(route)?.[1];

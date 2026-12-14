@@ -173,6 +173,7 @@
 /* Diálogos de salida y consumos */
 .modal-block { margin-top: 14px; padding: 14px; border: 1px solid var(--admin-line); border-radius: 12px; background: var(--admin-soft); }
 .modal-block h3, .modal-block h4 { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
+.check-line .tag { margin-left: 8px; }
 .check-line { display: flex; align-items: center; gap: 10px; min-height: 40px; }
 .radio-row { display: flex; flex-wrap: wrap; gap: 4px 18px; font-size: 0.9rem; }
 .total-due { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px; margin: 10px 0; padding: 12px 14px; border-radius: 10px; background: var(--admin-deep); color: white; font-size: 1.15rem; font-weight: 700; }

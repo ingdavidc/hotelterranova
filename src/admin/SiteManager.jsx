@@ -53,7 +53,7 @@ function CatalogStatus({ catalog }) {
   if (catalog.state === 'loading') return <p role="status">Cargando Habitaciones…</p>;
   if (catalog.state === 'error') return <p className="text-red" role="alert">No se pudieron cargar los datos de Habitaciones. Usa «Recargar».</p>;
   return catalog.rooms.length === 0 && (
-    <EmptyState icon={BedDouble} title="No hay habitaciones en servicio">Regístralas en Habitaciones y aparecerán aquí y en la web.</EmptyState>
+    <EmptyState icon={BedDouble} title="No hay habitaciones publicadas">Regístralas o publícalas en Habitaciones y aparecerán aquí y en la web.</EmptyState>
   );
 }
 
@@ -154,7 +154,7 @@ export default function SiteManager() {
         {activeTab === 'rooms' && (
           <section className="admin-panel">
             <SectionHeading icon={BedDouble} title="Habitaciones Mostradas en la Web"
-              description="La web muestra las categorías que están en servicio, con su capacidad, tarifa y servicios. Aquí agregas descripción y fotos.">
+              description="La web muestra las categorías con alguna habitación en servicio y publicada. En Habitaciones eliges cuáles publicar; aquí agregas descripción y fotos.">
               <Link className="admin-btn" to="/admin/rooms"><BedDouble size={16} aria-hidden="true" /> Ir a Habitaciones</Link>
             </SectionHeading>
             <CatalogStatus catalog={catalog} />
@@ -202,7 +202,7 @@ export default function SiteManager() {
               {catalog.state === 'ready' && orphanRooms(catalog.rooms, publicRooms).map(room => (
                 <article key={room.id} className="editor-card">
                   <h3>{room.title}</h3>
-                  <p className="text-gray">No se muestra en la web: ninguna habitación en servicio tiene esta categoría.</p>
+                  <p className="text-gray">No se muestra en la web: ninguna habitación en servicio y publicada tiene esta categoría. Si la vuelves a publicar, se usarán estos textos y fotos.</p>
                   <button type="button" className="admin-btn admin-btn-remove" onClick={() => deletePublicRoom(room.id)}><Trash2 size={16} aria-hidden="true" /> Eliminar textos y fotos</button>
                 </article>
               ))}
