@@ -27,7 +27,7 @@ function personalReply(description, guest, facts = {}) {
   const name = firstName(guest.name);
   const lead = name ? name + ', ' : '';
   if (WIFI.test(description) && stay.wifiPin) {
-    return `${lead}la red es ${stay.wifiNetwork || 'Terranova_Guest'} y tu clave es ${stay.wifiPin}`;
+    return `${lead}la red es ${stay.wifiNetwork || 'HOTEL TERRANOVA'} y tu clave es ${stay.wifiPin}`;
   }
   if (MY_STAY.test(description)) {
     const day = formatDay(stay.checkOut);

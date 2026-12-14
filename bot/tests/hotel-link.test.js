@@ -70,6 +70,18 @@ test('el latido usa la clave, envía las respuestas de Recepción una sola vez y
   assert.deepEqual(panel.calls[2].acks, []);
 });
 
+test('si el número no tiene WhatsApp, no envía y lo marca como fallido', async () => {
+  const panel = fakePanel(() => ({ command: null, outbox: [{ messageId: 5, chatKey: '573009998877@s.whatsapp.net', body: 'Bienvenida' }] }));
+  const bot = fakeBot({ hasWhatsApp: async () => false });
+  const link = createHotelLink({ baseUrl: 'https://h.example', token: TOKEN, fetchImpl: panel.fetchImpl, log: quiet });
+  link.start(bot);
+  link.stop();
+  await link.syncOnce();
+  await link.syncOnce();
+  assert.deepEqual(bot.log, []);
+  assert.deepEqual(panel.calls[1].acks, [{ messageId: 5, ok: false }]);
+});
+
 test('si se pierde la confirmación, no reenvía el mismo mensaje', async () => {
   const outbox = [{ messageId: 9, chatKey: '573009998877@s.whatsapp.net', body: 'Hola' }];
   let fail = true;

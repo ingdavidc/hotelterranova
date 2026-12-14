@@ -329,7 +329,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             <p><strong>Pago:</strong> {printData.paymentMethod}</p>
             {printData.transactionCode && <p><strong>Ref:</strong> {printData.transactionCode}</p>}
             <div className="wifi-box">
-              <p>WIFI: <strong>Terranova_Guest</strong></p>
+              <p>WIFI: <strong>HOTEL TERRANOVA</strong></p>
               <div className="wifi-pin" style={{ color: '#000', fontSize: '24px', fontWeight: 'bold', margin: '10px 0' }}>
                 {printData.wifiPin ?? 'PIN no entregado'}
               </div>

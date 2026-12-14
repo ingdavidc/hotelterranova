@@ -235,6 +235,16 @@ function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConn
     await sock.sendMessage(toJid(target), { text: body }, options);
   }
 
+  /** false solo si WhatsApp confirma que el número no existe. Ante la duda se intenta enviar. */
+  async function hasWhatsApp(target) {
+    const jid = toJid(target);
+    if (!sock || !jid.endsWith('@s.whatsapp.net')) return true;
+    try {
+      const found = await sock.onWhatsApp(jid);
+      return !Array.isArray(found) || found.some((item) => item.exists);
+    } catch { return true; }
+  }
+
   async function restart() { halted = false; retry.reset(); return start(); }
 
   async function logout() {
@@ -260,7 +270,7 @@ function createWhatsAppBot({ config, store, abuse, getReply, link = null, onConn
   }
 
   return {
-    start, restart, logout, shutdown, send,
+    start, restart, logout, shutdown, send, hasWhatsApp,
     isConnected: () => state.status === 'connected',
     status: () => ({ status: state.status, qr: state.qr, qrDataUrl: state.qrDataUrl, botPhone: phoneOf(state.user?.id) || null, lastError: state.lastError }),
     keyForTarget: (target) => { try { const jid = toJid(target); return senderKey(jid, phoneOf(jid)); } catch { return ''; } },

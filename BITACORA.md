@@ -1,5 +1,16 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · PIN de wifi automático y bienvenida por WhatsApp
+
+- **Tarea y rama** · wifi-pines en claude/wifi-pines, sobre a110227. Pedido del dueño.
+- **Archivos** · supabase/migrations/20261214150000_wifi_pins.sql, supabase/wifi-migration.test.js, functions/_shared/team-gateway.js y bot-gateway.test.js, mikrotik/pines-wifi.rsc, bot/src/hotel-link.js, bot/src/whatsapp/bot.js, bot/src/bot/personal.js y sus pruebas, src/admin/Reception.jsx, README.md y bot/README.md.
+- **Cambio** · El MikroTik (hEX, RouterOS 6.49.13, portal ya existente) pregunta cada 10 segundos por los PIN de estadías reales abiertas. Crea los nuevos en el perfil Huespedes, con 3 equipos a la vez, y al salir borra usuario, cookies y sesiones. No usa Tailscale ni puertos abiertos. El ingreso deja una bienvenida en la cola del bot. El nombre de la red pasa a HOTEL TERRANOVA.
+- **Seguridad** · La clave del router es propia, solo lee PIN activos y en la base queda su huella. RouterOS no valida el certificado HTTPS en esta consulta.
+- **Límites** · Sin internet se conservan los PIN activos y los cambios esperan. Los PIN fijos que ya existían en el router no se tocan y siguen sirviendo.
+- **Pruebas** · npm test, npm run lint, npm run build, bot: npm test, git diff --check. Programa simulado en el router sin cambios. Sin verificar el borrado real ni el envío por WhatsApp.
+- **Publicación** · Migración en Supabase, huella de la clave, código y al final el router.
+- **Reversión** · Desactivar la tarea terranova-pines del router y borrar los usuarios auto-terranova; git revert del commit. La migración puede quedarse; para frenar las bienvenidas, quitar el disparador stay_record_welcome.
+
 ## 2026-12-14 · El bot ofrece el rato de 3 horas
 
 - **Tarea y rama** · bot-ratos en claude/bot-ratos, sobre 392f71f. Pedido del dueño.

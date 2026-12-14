@@ -70,6 +70,8 @@ function createHotelLink({ baseUrl, token, fetchImpl = globalThis.fetch, syncMs 
       if (sent.has(item.messageId)) { acks.set(item.messageId, true); continue; }
       if (!bot.isConnected()) break;
       try {
+        // La bienvenida va al celular de la ficha: puede no tener WhatsApp.
+        if (await bot.hasWhatsApp?.(item.chatKey) === false) throw Object.assign(new Error('Sin WhatsApp'), { code: 'SIN_WHATSAPP' });
         await bot.send(item.chatKey, item.body);
         sent.add(item.messageId);
         acks.set(item.messageId, true);

@@ -44,6 +44,7 @@ Con `HOTEL_BOT_TOKEN` (la misma clave que `TERRANOVA_BOT_TOKEN` en Cloudflare Pa
 - **Reiniciar conexión**: si el estado no está en `connected`. Si otro servidor abre la misma sesión (código 440, por ejemplo dos instancias durante un despliegue), el bot se detiene en vez de expulsarse con la otra sin fin: deje una sola instancia y pulse Reiniciar.
 - **Cerrar sesión** (borra la vinculación): `POST /api/whatsapp/logout` con `{"confirm":"CERRAR SESION"}`. Un cierre desde el teléfono detiene el bot pero no borra nada.
 - **Rato de 3 horas:** si preguntan por el rato o por horas, el bot da el valor de la pantalla Precios (`src/bot/short-stay.js`, operación `prices`), suma acompañantes, pregunta hora y personas y deja el chat a Recepción para confirmar. No pasa por la IA ni aparta la habitación. Sin precio o sin conexión, atiende Recepción. Requiere la migración `20261214120000_bot_prices.sql`.
+- **Bienvenida automática:** al registrar un ingreso, el panel deja un mensaje en la cola que el bot ya envía. Antes de escribir comprueba que el celular tenga WhatsApp; si no, queda como fallido en la Bandeja. Requiere la migración `20261214150000_wifi_pins.sql`.
 - **Avisos a recepción**: con `STAFF_WHATSAPP`, cada nueva reserva o queja llega a ese número.
 
 ## Cómo funciona

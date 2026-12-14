@@ -8,7 +8,7 @@ const { createMemoryStore } = require('../src/store');
 const FACTS = { name: 'Hotel Terranova', receptionPhone: '312 403 6909', checkOut: '11:00 a. m.', services: ['Wi-Fi gratis'] };
 const STAYING = {
   name: 'ana ficticia', previousStays: 1,
-  stay: { room: 'F-7', category: 'Ficticia doble', checkIn: '2026-12-20', checkOut: '2026-12-22', wifiNetwork: 'Terranova_Guest', wifiPin: '482913' },
+  stay: { room: 'F-7', category: 'Ficticia doble', checkIn: '2026-12-20', checkOut: '2026-12-22', wifiNetwork: 'HOTEL TERRANOVA', wifiPin: '482913' },
 };
 
 function setup() {
@@ -24,7 +24,7 @@ function setup() {
 
 test('alojado: recibe la clave Wi-Fi y su estadía, sin pasar por la IA', async () => {
   const { ask, seen } = setup();
-  assert.equal(await ask('¿cuál es la clave del wifi?', STAYING), 'Ana, la red es Terranova_Guest y tu clave es 482913');
+  assert.equal(await ask('¿cuál es la clave del wifi?', STAYING), 'Ana, la red es HOTEL TERRANOVA y tu clave es 482913');
   assert.match(await ask('¿hasta cuándo es mi reserva?', STAYING), /habitación F-7 \(Ficticia doble\)\. Tu salida es el martes, 22 de diciembre hasta las 11:00 a\. m\.$/);
   assert.equal(seen.length, 0, 'ningún dato personal llega a la IA');
 });

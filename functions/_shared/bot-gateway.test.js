@@ -77,6 +77,26 @@ test('los precios del rato solo se leen con la clave del bot', async () => {
   assert.equal((await call('/api/bot', { body: { op: 'prices' } })).status, 401);
 });
 
+test('el router recibe los PIN activos en texto y solo con su clave', async () => {
+  const key = 'c'.repeat(64);
+  const calls = [];
+  const ask = (headers, reply = () => Response.json({ pins: ['111111', '222222'] }), method = 'GET') => handleTeamRequest(
+    new Request(ORIGIN + '/api/wifi/pins', { method, headers }), ENV,
+    async (address, options) => { calls.push({ address, ...JSON.parse(options.body) }); return reply(); });
+  const ok = await ask({ Authorization: 'Bearer ' + key });
+  assert.equal(await ok.text(), 'TNV1;111111;222222;FIN');
+  assert.match(calls[0].address, /\/rpc\/terranova_wifi$/);
+  assert.match(calls[0].p_data.keyHash, /^[a-f0-9]{64}$/);
+  assert.notEqual(calls[0].p_data.keyHash, key);
+  assert.equal(await (await ask({ Authorization: 'Bearer ' + key }, () => Response.json({ pins: [] }))).text(), 'TNV1;FIN');
+  const denied = await ask({ Authorization: 'Bearer ' + key }, () => Response.json({ code: 'PT401', message: 'No' }, { status: 401 }));
+  assert.equal(denied.status, 401);
+  const before = calls.length;
+  for (const headers of [{}, asBot(), { Cookie: COOKIE }]) assert.equal((await ask(headers)).status, 401);
+  assert.equal((await ask({ Authorization: 'Bearer ' + key }, undefined, 'POST')).status, 405);
+  assert.equal(calls.length, before);
+});
+
 test('proponer reserva usa la clave del bot; verlas exige sesión', async () => {
   const proposed = await call('/api/bot', { body: { op: 'propose', id: 4, guests: 2 }, headers: asBot() });
   assert.match(proposed.calls[0].address, /\/rpc\/terranova_proposals$/);

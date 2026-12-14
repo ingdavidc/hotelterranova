@@ -243,6 +243,18 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       if (!BOT_OPS.includes(op)) throw badRequest('La operación del bot no es válida.');
       return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_bot'));
     }
+    // El MikroTik del hotel pregunta qué PIN de wifi están activos. Texto plano: RouterOS 6 no lee JSON.
+    if (route === '/api/wifi/pins') {
+      if (method !== 'GET') throw new HttpError(405, 'Método no permitido.');
+      const key = /^Bearer ([a-f0-9]{64})$/.exec(request.headers.get('Authorization') || '')?.[1];
+      if (!key) throw new HttpError(401, 'El router no está autorizado.');
+      const { pins } = await createProvider(env, transport).call(
+        'pins', null, { keyHash: await hashToken('terranova.wifi:' + key) }, 'terranova_wifi');
+      // Marcas de inicio y fin: el router ignora una respuesta cortada.
+      return new Response(['TNV1', ...pins, 'FIN'].join(';'), {
+        headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' },
+      });
+    }
     if (mutates && request.headers.get('Origin') !== url.origin) {
       throw new HttpError(403, 'Origen no permitido.');
     }
