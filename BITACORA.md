@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Reporte de huéspedes para TRA y SIRE
+
+- **Tarea y rama** · reporte-huespedes en claude/reporte-huespedes, sobre 908ea03. Pedido del dueño.
+- **Archivos** · supabase/migrations/20261215120000_guest_reports.sql, supabase/guest-reports-migration.test.js, functions/_shared/team-gateway.js y su prueba, src/admin/GuestReports.jsx, reportStatus.js y su prueba, roles.js y su prueba, AdminRoutes.jsx, AdminLayout.jsx, operations.css y README.md.
+- **Cambio** · Pantalla para completar nombres, apellidos, nacionalidad, nacimiento, residencia, procedencia y destino, ver qué falta y marcar lo reportado en TRA y SIRE (entrada y salida). Avisa si los datos cambian después de reportar. La ficha de ingreso no se toca y quitar una marca conserva el historial.
+- **Pendiente** · Envío automático de la TRA: RNT activo y token del hotel. Archivo del SIRE: el manual oficial no se pudo leer desde aquí, así que el formato, los códigos y el plazo exacto quedan sin confirmar.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios.
+- **Publicación** · En cualquier orden. Sin la migración, la pantalla nueva muestra que falta aplicarla y lo demás sigue igual.
+- **Reversión** · git revert del commit oculta la pantalla. La migración puede quedar aplicada.
+
 ## 2026-12-14 · Crédito «Powered by» DC Telemática
 
 - **Tarea y rama** · Pedido del dueño durante extender-cambiar, en la misma rama.

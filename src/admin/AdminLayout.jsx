@@ -2,7 +2,7 @@ import { Fragment, useRef, useState } from 'react';
 import { Link, Navigate, NavLink, Outlet, useLocation } from 'react-router-dom';
 import {
   LayoutDashboard, Users, BedDouble, LogOut, Hotel, Globe, ShoppingBag,
-  LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList,
+  LogIn, CalendarCheck, Wallet, SprayCan, ClipboardList, IdCard,
   UserRoundCog, CalendarDays, History, UserRound, Menu, X, Bot, Smartphone, MessagesSquare, Tags,
 } from 'lucide-react';
 import {
@@ -18,7 +18,7 @@ const GROUP_LABELS = { admin: 'Administración', operation: 'Operación', team: 
 
 const ICONS = {
   dashboard: LayoutDashboard, rooms: BedDouble, prices: Tags, inventory: ShoppingBag, website: Globe, assistant: Bot, whatsapp: Smartphone, inbox: MessagesSquare,
-  arrivals: LogIn, departures: Users, availability: CalendarCheck, cash: Wallet,
+  arrivals: LogIn, departures: Users, guestReports: IdCard, availability: CalendarCheck, cash: Wallet,
   housekeeping: SprayCan, housekeepingRooms: ClipboardList,
   staff: UserRoundCog, shifts: CalendarDays, audit: History, myShifts: CalendarDays, account: UserRound,
 };

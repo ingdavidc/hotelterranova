@@ -18,6 +18,7 @@ export const MODULES = {
   account: { path: '/admin/account', label: 'Mi cuenta', group: 'team', managed: true },
   arrivals: { path: '/admin/reception', label: 'Llegadas', group: 'operation' },
   departures: { path: '/admin/departures', label: 'Estadías y salidas', group: 'operation' },
+  guestReports: { path: '/admin/guest-reports', label: 'Reporte de huéspedes', group: 'operation', managed: true },
   availability: { path: '/admin/availability', label: 'Disponibilidad', group: 'operation' },
   cash: { path: '/admin/cash', label: 'Caja del día', group: 'operation' },
   housekeeping: { path: '/admin/housekeeping', label: 'Aseo pendiente', group: 'operation' },
@@ -34,7 +35,7 @@ export const PROFILES = {
   reception: {
     label: 'Recepción',
     home: 'arrivals',
-    modules: ['arrivals', 'inbox', 'departures', 'availability', 'cash', 'myShifts', 'account'],
+    modules: ['arrivals', 'inbox', 'departures', 'guestReports', 'availability', 'cash', 'myShifts', 'account'],
     editHousekeeping: false,
   },
   housekeeping: {

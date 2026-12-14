@@ -521,6 +521,14 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       case 'POST /api/reservations':
         // Una pantalla anterior no envía el desglose: la base lo compara y rechaza si falta el acompañante.
         return respond(201, await reservations('confirm', { extras: [], expectedExtrasTotal: 0, expectedExtraPrices: {}, ...body }));
+      // Datos para TRA y SIRE. Solo se guardan aquí: nada se envía a las entidades.
+      case 'GET /api/guest-reports':
+        return respond(200, await staffCall('terranova_guest_reports', 'list', shiftRange(url)));
+      case 'POST /api/guest-reports': {
+        const { action, ...data } = body;
+        if (!['save', 'mark', 'unmark'].includes(action)) throw badRequest('La operación no es válida.');
+        return respond(200, await staffCall('terranova_guest_reports', action, data));
+      }
       case 'GET /api/service-prices':
         return respond(200, await staffCall('terranova_prices', 'list', {}));
       case 'POST /api/service-prices':

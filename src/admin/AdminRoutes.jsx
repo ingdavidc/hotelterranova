@@ -2,6 +2,7 @@ import { Route, Routes } from 'react-router-dom';
 import AdminLayout from './AdminLayout';
 import CashDesk from './CashDesk';
 import Dashboard from './Dashboard';
+import GuestReports from './GuestReports';
 import Housekeeping, { Availability, RoomStatus } from './Housekeeping';
 import Managed from './HotelOperations';
 import InventoryManager from './InventoryManager';
@@ -28,6 +29,7 @@ const screens = {
   inbox: <Inbox />,
   arrivals: <Managed view="arrivals" demo={<Reception key="arrivals" view="arrivals" />} />,
   departures: <Managed view="departures" demo={<Reception key="departures" view="departures" />} />,
+  guestReports: <GuestReports />,
   availability: <Managed view="availability" demo={<Availability />} />,
   cash: <CashDesk />,
   housekeeping: <Managed view="housekeeping" demo={<Housekeeping />} />,

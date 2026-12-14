@@ -351,6 +351,23 @@ test('una solicitud originada fuera del panel se rechaza antes de consultar al p
   assert.equal(fake.calls.length, 0);
 });
 
+test('el reporte de huéspedes exige sesión y solo admite sus operaciones', async () => {
+  const seen = [];
+  const fake = transport(step => {
+    assert.equal(step.path, '/rest/v1/rpc/terranova_guest_reports');
+    seen.push([step.body.p_op, step.body.p_data]);
+    return rpcResult({ ok: true });
+  });
+  const call = (route, options) => handleTeamRequest(prepareRequest(route, options), ENV, fake.send);
+  assert.equal((await call('/api/guest-reports?from=2026-12-01&to=2026-12-14', { session: SESSION })).status, 200);
+  assert.equal((await call('/api/guest-reports', { method: 'POST', session: SESSION, body: { action: 'mark', stayId: 3, kind: 'tra' } })).status, 200);
+  assert.deepEqual(seen, [['list', { from: '2026-12-01', to: '2026-12-14' }], ['mark', { stayId: 3, kind: 'tra' }]]);
+  assert.equal((await call('/api/guest-reports', {})).status, 401);
+  assert.equal((await call('/api/guest-reports', { method: 'POST', session: SESSION, body: { action: 'list' } })).status, 400);
+  assert.equal((await call('/api/guest-reports', { method: 'POST', session: SESSION, origin: 'https://otro.example', body: { action: 'save' } })).status, 403);
+  assert.equal(seen.length, 2);
+});
+
 test('extender y cambiar de habitación usan su propia función', async () => {
   const seen = [];
   const fake = transport(step => {
