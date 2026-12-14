@@ -14,6 +14,7 @@ import ExtrasPicker from './ExtrasPicker.jsx';
 import { companionsTotal, extraLinesText, quoteExtras } from './amenities.js';
 import { money } from './cashLedger.js';
 import { MODULES } from './roles.js';
+import { FloorList, FloorOptions } from './RoomState.jsx';
 
 function GuestRecord({ record: { holder, companions, inventory, deliveredName } }) {
   const delivered = [inventory.tv && 'Control TV', inventory.ac && 'Control Aire', inventory.keys > 0 && `${inventory.keys} llave(s)`, inventory.other]
@@ -645,9 +646,9 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 className="admin-input"
               >
                 <option value="">Seleccione una habitación...</option>
-                {availableRooms.map(r => (
-                  <option key={r.id} value={r.id}>{r.code ?? r.id} - {r.type}</option>
-                ))}
+                <FloorOptions rooms={availableRooms}>
+                  {r => <option key={r.id} value={r.id}>{r.code ?? r.id} - {r.type}</option>}
+                </FloorOptions>
               </select>
             </div>
             {live && (
@@ -897,11 +898,10 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
           <SectionHeading icon={Users} title={`Habitaciones ocupadas (${occupiedRooms.length})`}>
             <Link className="admin-btn" to={MODULES.arrivals.path}>Nueva llegada</Link>
           </SectionHeading>
-          <div className={occupiedRooms.length ? 'stay-list' : undefined}>
             {occupiedRooms.length === 0 ? (
               <EmptyState icon={BedDouble} title="No hay habitaciones ocupadas en este momento." />
             ) : (
-              occupiedRooms.map(room => (
+              <FloorList as="div" className="stay-list" rooms={occupiedRooms}>{room => (
                 <div key={room.id} className="stay-card">
                   <div className="stay-head">
                     <span className="stay-room" aria-hidden="true">{room.id}</span>
@@ -977,9 +977,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     </a>
                   </div>
                 </div>
-              ))
+              )}</FloorList>
             )}
-          </div>
         </div>}
       </div>
     </div>

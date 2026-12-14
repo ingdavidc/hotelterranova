@@ -3,6 +3,7 @@ import { Globe, Inbox } from 'lucide-react';
 import { extraLinesText, optionServices } from './amenities.js';
 import { money } from './cashLedger.js';
 import { newStayRequests } from './reservationAlerts.js';
+import { FloorList } from './RoomState.jsx';
 import { useStaffResource } from './staffResource.js';
 import { EmptyState, SectionHeading } from './ui.jsx';
 
@@ -79,7 +80,7 @@ function Request({ item, open }) {
       {checking && resource.loading && <p role="status">Consultando…</p>}
       {checking && resource.error && <p className="text-red" role="alert">{resource.error}</p>}
       {checking && rooms?.length === 0 && <p role="alert">La disponibilidad cambió: no quedan habitaciones de esa categoría{wanted && ' con esos servicios'}{quote && ' a la tarifa cotizada'} en esas fechas.</p>}
-      {checking && rooms?.map(room => (
+      {checking && rooms && <FloorList as="div" className="staff-controls" rooms={rooms}>{room => (
         <button type="button" key={room.id} className="admin-btn" onClick={() => open({
           title: 'Confirmar ' + item.reference + ' · Hab. ' + room.code, action: 'Confirmar reserva',
           success: 'Reserva confirmada y vinculada a la solicitud ' + item.reference + '.',
@@ -87,7 +88,7 @@ function Request({ item, open }) {
             + '. No se cobra nada.',
           body: () => ({ path: '/stay-requests', action: 'confirm', id: item.id, roomId: room.id, expectedNightlyRate: room.nightlyRate }),
         })}>Confirmar en Hab. {room.code} · {money(room.total + extras)}</button>
-      ))}
+      )}</FloorList>}
     </li>
   );
 }

@@ -3,7 +3,7 @@ import { useOutletContext } from 'react-router-dom';
 import { CalendarCheck, CircleCheck, ClipboardList, SprayCan } from 'lucide-react';
 import { useAdmin } from './AdminContext.js';
 import { canEditHousekeeping, housekeepingQueue, roomStatusList } from './roles.js';
-import { RoomSummary, RoomTile } from './RoomState.jsx';
+import { FloorList, RoomSummary, RoomTile } from './RoomState.jsx';
 import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 
 const STATUS_LABEL = { disponible: 'Libre', ocupada: 'Ocupada', mantenimiento: 'Mantenimiento' };
@@ -70,13 +70,13 @@ export default function Housekeeping() {
       <div role="status" className="notice-line">{notice}</div>
       <section className="admin-panel">
         <SectionHeading icon={SprayCan} title={`Aseo pendiente (${queue.length})`}
-          description="Las habitaciones libres van primero; las ocupadas requieren coordinar el acceso." />
+          description="En cada piso, las habitaciones libres van primero; las ocupadas requieren coordinar el acceso." />
         {queue.length === 0 ? (
           <EmptyState icon={CircleCheck} title="Todo al día">No hay habitaciones pendientes de aseo.</EmptyState>
         ) : (
-          <ul className="room-grid">
-            {queue.map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
-          </ul>
+          <FloorList rooms={queue} keepOrder>
+            {room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />}
+          </FloorList>
         )}
       </section>
     </>
@@ -94,9 +94,9 @@ export function RoomStatus() {
       <section className="admin-panel">
         <SectionHeading icon={ClipboardList} title="Estado de habitaciones" />
         {rooms.length === 0 && <EmptyState title="No hay habitaciones en esta lista." />}
-        <ul className="room-grid">
-          {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />)}
-        </ul>
+        <FloorList rooms={roomStatusList(rooms)} stateOf={roomState}>
+          {room => <RoomCard key={room.id} room={room} canEdit={canEdit} onSet={setCleanStatus} />}
+        </FloorList>
       </section>
     </>
   );
@@ -111,9 +111,9 @@ export function Availability() {
       <section className="admin-panel">
         <SectionHeading icon={CalendarCheck} title="Habitaciones" />
         {rooms.length === 0 && <EmptyState title="No hay habitaciones en esta lista." />}
-        <ul className="room-grid">
-          {roomStatusList(rooms).map(room => <RoomCard key={room.id} room={room} />)}
-        </ul>
+        <FloorList rooms={roomStatusList(rooms)} stateOf={roomState}>
+          {room => <RoomCard key={room.id} room={room} />}
+        </FloorList>
       </section>
     </>
   );

@@ -5,7 +5,7 @@ import { summarizeDay, pendingTotal } from './cash';
 import {
   BedDouble, CreditCard, DollarSign, ListChecks, LogIn, TrendingUp, Users, Wallet,
 } from 'lucide-react';
-import { RoomSummary, RoomTile } from './RoomState.jsx';
+import { FloorList, RoomSummary, RoomTile } from './RoomState.jsx';
 import { DashboardHero, EmptyState, Metric, SectionHeading, TodoList } from './ui.jsx';
 
 const roomState = room => room.status === 'mantenimiento' ? 'Fuera de servicio'
@@ -67,9 +67,9 @@ export default function Dashboard() {
               <Link className="admin-btn admin-btn-primary" to="/admin/rooms">Gestionar habitaciones</Link>
             </EmptyState>
           )}
-          <ul className="room-grid">
-            {rooms.map(room => <RoomTile key={room.id} number={room.id} type={room.type} state={roomState(room)} />)}
-          </ul>
+          <FloorList rooms={rooms} stateOf={roomState}>
+            {room => <RoomTile key={room.id} number={room.id} type={room.type} state={roomState(room)} />}
+          </FloorList>
         </section>
         <section className="admin-panel">
           <SectionHeading icon={ListChecks} title="Pendientes" />

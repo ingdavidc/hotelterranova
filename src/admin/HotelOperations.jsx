@@ -10,7 +10,7 @@ import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
 import { receptionHotel } from './receptionHotel.js';
 import ServicePrices from './ServicePrices.jsx';
-import { RoomStateBadge, RoomSummary, RoomTile } from './RoomState.jsx';
+import { FloorList, RoomStateBadge, RoomSummary, RoomTile } from './RoomState.jsx';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
 import StayRequests from './StayRequests.jsx';
@@ -290,9 +290,9 @@ function NewReservation({ board, open }) {
       {query && resource.loading && <p role="status">Consultando…</p>}
       {query && resource.error && <p className="text-red" role="alert">{resource.error}</p>}
       {query && resource.data && (
-        <ul className="staff-grid">
-          {resource.data.rooms.length === 0 && <li>No hay habitaciones libres para esas fechas.</li>}
-          {resource.data.rooms.map(room => (
+        <>
+          {resource.data.rooms.length === 0 && <p role="status">No hay habitaciones libres para esas fechas.</p>}
+          <FloorList rooms={resource.data.rooms} className="staff-grid">{room => (
             <li className="staff-card" key={room.id}>
               <h3>Hab. {room.code} · {room.category}</h3>
               <p className="card-figure">{money(room.total)} <small>total</small></p>
@@ -304,8 +304,8 @@ function NewReservation({ board, open }) {
               <ExtraPrices prices={offeredExtras(room)} />
               <button type="button" className="admin-btn admin-btn-primary" onClick={() => reserve(room)}>Reservar</button>
             </li>
-          ))}
-        </ul>
+          )}</FloorList>
+        </>
       )}
     </section>
   );
@@ -369,20 +369,20 @@ const withAmenities = (rooms, catalog) => rooms.map(room => ({
   ...room, amenities: catalog?.rooms.find(entry => entry.id === room.id)?.amenities,
 }));
 
-function RoomList({ title, icon = BedDouble, rooms, action, headerAction, empty }) {
+function RoomList({ title, icon = BedDouble, rooms, action, headerAction, empty, showFree = true }) {
   return (
     <section className="admin-panel">
       <SectionHeading icon={icon} title={title}>{headerAction}</SectionHeading>
       {rooms.length === 0 && (empty ?? <EmptyState icon={BedDouble} title="No hay habitaciones en esta lista." />)}
-      <ul className="room-grid">
-        {rooms.map(room => (
+      <FloorList rooms={rooms} stateOf={showFree ? roomState : undefined}>
+        {room => (
           <RoomTile key={room.id} number={room.code} type={room.category} state={roomState(room)}>
             <p>Aseo: <strong>{room.cleanStatus === 'dirty' ? 'Sucia' : 'Limpia'}</strong></p>
             <Amenities list={room.amenities} />
             {action?.(room)}
           </RoomTile>
-        ))}
-      </ul>
+        )}
+      </FloorList>
     </section>
   );
 }
@@ -406,7 +406,7 @@ function Cleaning({ board, open, pending }) {
         <Metric className="tone-available" icon={CircleCheck} label="Limpias" value={board.rooms.length - dirty.length} />
       </dl>
       <RoomList title={pending ? 'Aseo pendiente' : 'Estado de habitaciones'} icon={pending ? SprayCan : ClipboardList}
-        action={mark} rooms={pending ? dirty : board.rooms}
+        action={mark} rooms={pending ? dirty : board.rooms} showFree={!pending}
         empty={pending ? <EmptyState icon={CircleCheck} title="Todo al día">No hay habitaciones pendientes de aseo.</EmptyState> : undefined} />
     </>
   );
@@ -461,8 +461,8 @@ function Rooms({ board, user, open, version }) {
         {resource.data?.rooms.length === 0 && (
           <EmptyState icon={BedDouble} title="Aún no hay habitaciones">Usa «Nueva habitación» para registrar la primera.</EmptyState>
         )}
-        <ul className="staff-grid">
-          {resource.data?.rooms.map(room => (
+        <FloorList rooms={resource.data?.rooms ?? []} className="staff-grid">
+          {room => (
             <li className={`staff-card ${room.active ? '' : 'is-muted'}`} key={room.id}>
               <div className="card-top">
                 <h3>Hab. {room.code} · {room.category}</h3>
@@ -474,8 +474,8 @@ function Rooms({ board, user, open, version }) {
               <ExtraPrices prices={offeredExtras(room)} />
               {user.role === 'admin' && <button type="button" className="admin-btn" onClick={() => edit(room)}>Editar</button>}
             </li>
-          ))}
-        </ul>
+          )}
+        </FloorList>
       </section>
       <RoomList title="Estado actual" icon={ClipboardList} rooms={withAmenities(board.rooms, resource.data)} />
     </>

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAdmin } from './AdminContext.js';
 import { BedDouble, Plus, Trash2 } from 'lucide-react';
-import { RoomStateBadge, RoomSummary } from './RoomState.jsx';
+import { FloorList, RoomStateBadge, RoomSummary } from './RoomState.jsx';
 import { EmptyState, SectionHeading } from './ui.jsx';
 
 const roomState = room => room.status === 'mantenimiento' ? 'Fuera de servicio'
@@ -60,8 +60,8 @@ export default function RoomsManager() {
         {rooms.length === 0 && (
           <EmptyState icon={BedDouble} title="Aún no hay habitaciones">Registra la primera con el formulario de arriba.</EmptyState>
         )}
-        <ul className="staff-grid">
-          {rooms.map(room => (
+        <FloorList rooms={rooms} className="staff-grid" stateOf={roomState}>
+          {room => (
             <li key={room.id} className={`staff-card ${room.cleanStatus === 'sucia' ? 'is-alert' : ''}`}>
               <div className="card-top">
                 <h3 className="room-number"><small>Hab.</small> {room.id}</h3>
@@ -118,8 +118,8 @@ export default function RoomsManager() {
                 <Trash2 size={16} aria-hidden="true" /> Eliminar
               </button>
             </li>
-          ))}
-        </ul>
+          )}
+        </FloorList>
       </section>
     </div>
   );

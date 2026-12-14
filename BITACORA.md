@@ -1,5 +1,13 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Habitaciones agrupadas por piso
+
+- **Tarea y rama** · pisos en claude/pisos, sobre ad5e3c7. Pedido del dueño: las que empiezan por 2 son segundo piso, por 3 tercero, y así.
+- **Archivos** · src/admin/floors.js y su prueba, RoomState.jsx (FloorList y FloorOptions), HotelOperations.jsx, Housekeeping.jsx, RoomsManager.jsx, Dashboard.jsx, Reception.jsx, StayRequests.jsx, operations.css y README.md.
+- **Cambio** · Tablero, Habitaciones, Disponibilidad, Aseo, Estadías y salidas, Nueva reserva, solicitudes web y la lista de la llegada muestran encabezado por piso y orden por número. El piso se calcula del código; no cambia la base. Las reservas pendientes siguen por fecha.
+- **Pruebas** · npm test, npm run lint, npm run build, git diff --check y recorrido en Edge con datos ficticios, también en ancho de celular.
+- **Reversión** · git revert del commit.
+
 ## 2026-12-14 · PIN de wifi automático y bienvenida por WhatsApp
 
 - **Tarea y rama** · wifi-pines en claude/wifi-pines, sobre a110227. Pedido del dueño.

@@ -78,6 +78,14 @@
 .room-tile.tone-occupied { border-top-color: #2f6d9c; }
 .room-tile.tone-dirty { border-top-color: #d97706; background: #fffaee; }
 .room-tile.tone-off { border-top-color: #b42318; }
+/* Habitaciones separadas por piso */
+.floor-group + .floor-group { margin-top: 24px; }
+.floor-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; margin-bottom: 12px; padding-bottom: 8px; border-bottom: 1px solid var(--admin-line); }
+.floor-number { display: grid; place-items: center; min-width: 30px; height: 30px; padding: 0 6px; border-radius: 8px; background: var(--admin-deep); color: #fff; font-weight: 700; font-variant-numeric: tabular-nums; }
+.admin-container .floor-head h3 { font-size: 1.1rem; }
+.floor-head p { margin-left: auto; color: var(--admin-muted); font-size: 0.86rem; }
+.floor-group .staff-grid { margin-top: 0; }
+.staff-card .floor-group { margin-top: 14px; }
 .room-number { display: flex; align-items: baseline; gap: 6px; }
 .admin-container .room-number { font-size: 1.7rem; line-height: 1.1; font-variant-numeric: tabular-nums; }
 .room-number small { color: var(--admin-muted); font-family: var(--font-sans); font-size: 0.8rem; font-weight: 600; }
