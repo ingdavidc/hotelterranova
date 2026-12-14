@@ -12,7 +12,7 @@
     :local pos 5
     :while (($pos + 7) <= ($largo - 3)) do={
       :local nuevo [:pick $datos $pos ($pos + 6)]
-      :if (($nuevo ~ "^[0-9]+\$") && ([:len [/ip hotspot user find where name=$nuevo]] = 0)) do={
+      :if (([:typeof [:tonum $nuevo]] = "num") && ([:len [/ip hotspot user find where name=$nuevo]] = 0)) do={
         /ip hotspot user add name=$nuevo password=$nuevo profile=Huespedes server=hotspot-principal comment="auto-terranova"
       }
       :set pos ($pos + 7)

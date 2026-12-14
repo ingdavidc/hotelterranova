@@ -7,8 +7,8 @@
 - **Cambio** · El MikroTik (hEX, RouterOS 6.49.13, portal ya existente) pregunta cada 10 segundos por los PIN de estadías reales abiertas. Crea los nuevos en el perfil Huespedes, con 3 equipos a la vez, y al salir borra usuario, cookies y sesiones. No usa Tailscale ni puertos abiertos. El ingreso deja una bienvenida en la cola del bot. El nombre de la red pasa a HOTEL TERRANOVA.
 - **Seguridad** · La clave del router es propia, solo lee PIN activos y en la base queda su huella. RouterOS no valida el certificado HTTPS en esta consulta.
 - **Límites** · Sin internet se conservan los PIN activos y los cambios esperan. Los PIN fijos que ya existían en el router no se tocan y siguen sirviendo.
-- **Pruebas** · npm test, npm run lint, npm run build, bot: npm test, git diff --check. Programa simulado en el router sin cambios. Sin verificar el borrado real ni el envío por WhatsApp.
-- **Publicación** · Migración en Supabase, huella de la clave, código y al final el router.
+- **Pruebas** · npm test, npm run lint, npm run build, bot: npm test, git diff --check. En el router: alta y baja reales con PIN de prueba, también desde la tarea programada; los 526 usuarios previos quedaron iguales. Sin verificar con un ingreso real, un equipo conectado ni el envío por WhatsApp.
+- **Publicación** · Migración, código (6c69b63) y tarea terranova-pines del router, instalados el 2026-12-14. El programa comprueba los números con tonum: la expresión regular daba error de sintaxis al instalarlo por SSH.
 - **Reversión** · Desactivar la tarea terranova-pines del router y borrar los usuarios auto-terranova; git revert del commit. La migración puede quedarse; para frenar las bienvenidas, quitar el disparador stay_record_welcome.
 
 ## 2026-12-14 · El bot ofrece el rato de 3 horas
