@@ -1,5 +1,16 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · Precios únicos, rato de 3 horas y acompañantes
+
+- **Tarea y rama** · precios-ratos en claude/precios-ratos, sobre 89d171c. Pedido del dueño, con tres reglas confirmadas: el acompañante se cobra por noche, se cobra siempre (también al llegar) y los adicionales del rato valen lo mismo que una noche.
+- **Archivos** · supabase/migrations/20261214090000_service_prices.sql y su prueba, functions/_shared/team-gateway.js, src/admin (ServicePrices, CompanionDialog, Reception, receptionHotel, HotelOperations, amenities, roles, AdminLayout, AdminRoutes), src/BookingBar.jsx, bot/src/bot (booking, live-rooms, replies, ai), README.md.
+- **Cambio** · Pantalla Precios con un valor por servicio para todo el hotel; se retiran de cada habitación. La tarifa cubre a una persona y cada acompañante se suma por noche en llegada directa, reservas, web y bot. Estadías y salidas permite agregar un acompañante después del ingreso. La llegada directa admite rato de 3 horas: pasado ese tiempo, la salida agrega la diferencia hasta la tarifa completa, según el reloj del servidor.
+- **Límites** · El rato necesita la habitación libre esa noche y no tiene minutos de tolerancia. Una reserva conserva lo cotizado: solo paga quien supera las personas reservadas. Respeta la capacidad de la habitación. El bot no ofrece ratos.
+- **Datos** · La migración toma como precio inicial el valor más repetido entre las habitaciones. Rato y acompañante empiezan sin valor y nada cambia hasta que Administración los defina.
+- **Pruebas** · npm test, npm run lint, npm run build, bot: npm test, git diff --check. La migración se probó con y sin las migraciones públicas opcionales. Recorrido local en Edge con el gateway y PGlite: precios, rato con acompañante, acompañante posterior, rato vencido, dos salidas cobradas y consulta web. La base fue ficticia y Gemini no se probó.
+- **Publicación** · Primero la migración en el editor SQL de Supabase y después el código.
+- **Reversión** · Vaciar Rato y Acompañante en Precios detiene los cobros nuevos. Para volver el código, git revert del commit; antes, registrar la salida de los ratos activos, porque la versión anterior no envía el recargo. La migración se conserva.
+
 ## 2026-12-12 · Sonido y aviso de reservas nuevas en todo el panel
 
 - **Tarea y rama** · aviso-reservas en claude/aviso-reservas, sobre dc6a118. Pedido del dueño.

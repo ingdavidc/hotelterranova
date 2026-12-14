@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { Calendar, Users, X } from 'lucide-react';
-import { EXTRAS, extraUnit, optionServices, quoteExtras } from './admin/amenities.js';
+import { EXTRAS, companionsTotal, extraUnit, optionServices, quoteExtras } from './admin/amenities.js';
 import ExtrasPicker from './admin/ExtrasPicker.jsx';
 import { money } from './admin/cashLedger.js';
 import { staffRequest } from './admin/staffApi.js';
@@ -92,6 +92,7 @@ export default function BookingBar() {
   const close = () => { latest.current += 1; setResult(null); setStatus({ busy: false, error: '' }); };
   const choices = result?.rateOptions ?? result?.options ?? result?.categories;
   const quote = quoteExtras(selected?.extraPrices, extras, result?.guests, result?.nights);
+  const companions = item => companionsTotal(item?.extraPrices, result?.guests, result?.nights);
   const sending = status.busy && result !== null;
 
   return (
@@ -152,8 +153,9 @@ export default function BookingBar() {
                     <span>
                       <strong>{item.category}</strong>{item.amenities && ' · ' + optionServices(item.amenities)}
                       {exact(item)
-                        ? ' · ' + money(item.nightlyRate) + ' por noche · total ' + money(item.total)
+                        ? ' · ' + money(item.nightlyRate) + ' por noche · total ' + money(item.total + companions(item))
                         : ' · desde ' + money(item.nightlyRateFrom) + ' por noche · total desde ' + money(item.totalFrom)}
+                      {companions(item) > 0 && <><br />El total incluye {money(companions(item))} por {result.guests - 1} acompañante(s).</>}
                       {item.amenities?.includes('fan') && <><br />Ventilador incluido.</>}
                       {extraList(item.extraPrices) && <><br />Opcionales: {extraList(item.extraPrices)}</>}
                       {exact(item) && unavailableExtras(item) && <><br />Sin tarifa disponible: {unavailableExtras(item)}</>}
@@ -170,7 +172,7 @@ export default function BookingBar() {
                   {result.example && <p role="note"><strong>Usa datos ficticios.</strong> Este formulario está en modo ejemplo.</p>}
                   <ExtrasPicker prices={selected.extraPrices} selected={extras} onChange={setExtras} disabled={sending} />
                   {exact(selected) && (
-                    <p aria-live="polite">Hospedaje {money(selected.total)} · adicionales {money(quote.expectedExtrasTotal)} · <strong>total {money(selected.total + quote.expectedExtrasTotal)}</strong></p>
+                    <p aria-live="polite">Hospedaje {money(selected.total)}{companions(selected) > 0 && ' · acompañantes ' + money(companions(selected))} · adicionales {money(quote.expectedExtrasTotal - companions(selected))} · <strong>total {money(selected.total + quote.expectedExtrasTotal)}</strong></p>
                   )}
                   <label>Nombre
                     <input required minLength={2} maxLength={80} autoComplete="name" value={person.guestName} disabled={sending}

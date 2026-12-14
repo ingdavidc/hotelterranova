@@ -1,14 +1,15 @@
-import { useState } from 'react';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Link, useOutletContext } from 'react-router-dom';
 import {
   BedDouble, CalendarCheck, CalendarPlus, CircleCheck, ClipboardList, ListChecks, LogIn, Package,
   PackageX, Plus, RefreshCw, ShoppingBag, SprayCan, Users, Wallet,
 } from 'lucide-react';
 import AdminDialog from './AdminDialog';
-import { AMENITIES, EXTRAS, amenityText, extraLinesText, extraUnit, offeredExtras, quoteExtras } from './amenities.js';
+import { AMENITIES, EXTRAS, amenityText, companionsTotal, extraLinesText, extraUnit, offeredExtras, quoteExtras } from './amenities.js';
 import { createCashSender, money } from './cashLedger.js';
 import Reception from './Reception.jsx';
 import { receptionHotel } from './receptionHotel.js';
+import ServicePrices from './ServicePrices.jsx';
 import { RoomStateBadge, RoomSummary, RoomTile } from './RoomState.jsx';
 import { staffRequest } from './staffApi.js';
 import { useStaffResource } from './staffResource.js';
@@ -62,7 +63,7 @@ function Operations({ view, user, demo }) {
     </button>
   );
   const refreshInView = view === 'arrivals' || view === 'availability';
-  const props = { board, user, open, run, version, extra, refreshButton };
+  const props = { board, user, open, run, refresh, version, extra, refreshButton };
   const View = VIEWS[view];
 
   return (
@@ -256,11 +257,13 @@ function NewReservation({ board, open }) {
     const { checkIn, checkOut, guests, nights } = resource.data;
     const prices = offeredExtras(room);
     const quote = values => quoteExtras(prices, values.extras ?? [], guests, nights);
-    const choices = Object.fromEntries(Object.entries(prices)
-      .map(([key, price]) => [key, EXTRAS[key] + ' · ' + money(price) + ' ' + extraUnit(key)]));
+    const choices = Object.fromEntries(Object.keys(EXTRAS).filter(key => prices[key])
+      .map(key => [key, EXTRAS[key] + ' · ' + money(prices[key]) + ' ' + extraUnit(key)]));
+    const companions = companionsTotal(prices, guests, nights);
     open({
       title: 'Reservar Hab. ' + room.code, action: 'Confirmar reserva', success: 'Reserva confirmada.',
       intro: values => 'Hospedaje ' + money(room.total) + ' · adicionales ' + money(quote(values).expectedExtrasTotal)
+        + (companions ? ' (incluye acompañantes ' + money(companions) + ')' : '')
         + ' · total ' + money(room.total + quote(values).expectedExtrasTotal),
       fields: [
         { name: 'guestName', label: 'Nombre del huésped', required: true, minLength: 2, maxLength: 80 },
@@ -268,7 +271,7 @@ function NewReservation({ board, open }) {
       ],
       body: values => ({
         path: '/reservations', roomId: room.id, checkIn, checkOut, guests, guestName: values.guestName,
-        expectedNightlyRate: room.nightlyRate, ...(quote(values).extras.length && quote(values)),
+        expectedNightlyRate: room.nightlyRate, ...quote(values),
       }),
     });
   };
@@ -294,6 +297,9 @@ function NewReservation({ board, open }) {
               <h3>Hab. {room.code} · {room.category}</h3>
               <p className="card-figure">{money(room.total)} <small>total</small></p>
               <p>{money(room.nightlyRate)} por noche</p>
+              {companionsTotal(offeredExtras(room), resource.data.guests, resource.data.nights) > 0 && (
+                <p>+ {money(companionsTotal(offeredExtras(room), resource.data.guests, resource.data.nights))} por acompañantes</p>
+              )}
               <Amenities list={room.amenities} />
               <ExtraPrices prices={offeredExtras(room)} />
               <button type="button" className="admin-btn admin-btn-primary" onClick={() => reserve(room)}>Reservar</button>
@@ -306,7 +312,15 @@ function NewReservation({ board, open }) {
 }
 
 /** La pantalla de Recepción de siempre, conectada a los datos persistentes. */
-function Desk({ view, board, extra, run, initialReservationId }) {
+function Desk({ view, board, extra, run, refresh, initialReservationId }) {
+  // Al cumplirse las 3 horas de un rato se vuelve a consultar: el servidor decide si ya es estadía completa.
+  const nextEnd = Math.min(...(extra.data?.stays ?? []).map(item => item.shortStay?.msLeft || Infinity));
+  const reload = useEffectEvent(() => refresh());
+  useEffect(() => {
+    if (!Number.isFinite(nextEnd)) return undefined;
+    const timer = setTimeout(() => reload(), nextEnd + 1000);
+    return () => clearTimeout(timer);
+  }, [nextEnd]);
   if (!extra.data) {
     return (
       <section className="admin-panel">
@@ -321,6 +335,7 @@ function Desk({ view, board, extra, run, initialReservationId }) {
     catalog: view === 'arrivals' ? extra.data : null,
     records: view === 'departures' ? extra.data : null,
     send: body => run({ path: '/reception', ...body }, ''),
+    refresh,
   });
   return <Reception view={view} hotel={hotel} initialReservationId={initialReservationId} />;
 }
@@ -401,32 +416,21 @@ function Rooms({ board, user, open, version }) {
   const resource = useStaffResource('/rooms?v=' + version);
   // Sin la migración de servicios la base los ignoraría: no se ofrecen hasta que los admita.
   const hasAmenities = Boolean(resource.data?.amenityOptions);
-  const hasExtras = Boolean(resource.data?.extraOptions);
-  const priceFields = hasExtras ? Object.entries(EXTRAS).map(([key, label]) => ({
-    name: 'price_' + key, label: label + ': COP ' + extraUnit(key) + ' (vacío = no se ofrece)',
-    type: 'number', step: 1, inputMode: 'numeric', min: 1, max: 1000000000,
-  })) : [];
   const fields = [
     { name: 'category', label: 'Categoría', required: true, minLength: 2, maxLength: 60 },
     { name: 'capacity', label: 'Capacidad', min: 1, max: 20, ...number },
     { name: 'nightlyRate', label: 'Tarifa por noche (COP)', min: 1, ...number },
     ...(hasAmenities ? [{ name: 'amenities', label: 'Servicios de la habitación', choices: AMENITIES }] : []),
-    ...priceFields,
   ];
   const data = values => ({
     category: values.category, capacity: Number(values.capacity), nightlyRate: Number(values.nightlyRate),
     ...(hasAmenities && { amenities: values.amenities }),
-    ...(hasExtras && {
-      extraPrices: Object.fromEntries(Object.keys(EXTRAS)
-        .map(key => [key, values['price_' + key] ? Number(values['price_' + key]) : null])),
-    }),
   });
   const edit = room => open({
     title: 'Editar Hab. ' + room.code, action: 'Guardar', success: 'Habitación actualizada.',
     initial: {
       category: room.category, capacity: String(room.capacity), nightlyRate: String(room.nightlyRate), active: room.active ? 'yes' : 'no',
       amenities: room.amenities ?? [],
-      ...Object.fromEntries(Object.entries(room.extraPrices ?? {}).map(([key, price]) => ['price_' + key, String(price)])),
     },
     fields: [...fields, { name: 'active', label: 'En servicio', options: { yes: 'Sí', no: 'No' } }],
     body: values => ({ path: '/rooms/' + room.id, method: 'PATCH', id: room.id, ...data(values), active: values.active === 'yes' }),
@@ -449,6 +453,9 @@ function Rooms({ board, user, open, version }) {
             })}><Plus size={18} aria-hidden="true" /> Nueva habitación</button>
           )}
         </SectionHeading>
+        {user.role === 'admin' && (
+          <p className="mb-3">Desayuno, aire acondicionado, jacuzzi, acompañantes y rato de 3 horas valen lo mismo en todas las habitaciones: se cambian en <Link className="admin-text-link" to="/admin/prices">Precios</Link>.</p>
+        )}
         {resource.error && <p className="text-red" role="alert">{resource.error}</p>}
         {!resource.data && !resource.error && <p role="status">Cargando habitaciones…</p>}
         {resource.data?.rooms.length === 0 && (
@@ -597,6 +604,7 @@ const VIEWS = {
     </>
   ),
   rooms: Rooms,
+  prices: ServicePrices,
   inventory: Inventory,
   housekeeping: props => <Cleaning {...props} pending />,
   housekeepingRooms: Cleaning,

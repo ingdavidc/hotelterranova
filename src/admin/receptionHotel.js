@@ -19,9 +19,10 @@ const nextDay = date => new Date(Date.parse(date) + 86400000).toISOString().slic
  * @param board respuesta de /operations
  * @param catalog respuesta de /rooms (llegadas) o null
  * @param records respuesta de /reception (estadías) o null
+ * @param refresh vuelve a consultar sin escribir
  * @param send (body) => Promise que escribe en el servidor y recarga la pantalla
  */
-export function receptionHotel({ board, catalog, records, send }) {
+export function receptionHotel({ board, catalog, records, send, refresh }) {
   const attempt = async build => {
     try {
       await send(build());
@@ -31,9 +32,15 @@ export function receptionHotel({ board, catalog, records, send }) {
     }
   };
 
+  const prices = (catalog ?? records)?.servicePrices ?? {};
+  const nightsLeft = checkOut => Math.max(1, Math.round((Date.parse(checkOut) - Date.parse(board.today)) / 86400000));
+
   const stays = board.stays.map(stay => {
     const detail = records?.stays.find(entry => entry.stayId === stay.id);
-    const record = detail?.record ?? null;
+    const saved = detail?.record ?? null;
+    // Quienes entraron después se muestran junto a la ficha original.
+    const record = saved && { ...saved, companions: [...saved.companions, ...(detail.addedCompanions ?? [])] };
+    const shortStay = detail?.shortStay ?? null;
     return {
       id: stay.roomCode,
       stayId: stay.id,
@@ -47,6 +54,10 @@ export function receptionHotel({ board, catalog, records, send }) {
       transactionCode: (detail?.payments ?? []).map(item => item.reference).filter(Boolean).join(', '),
       extras: (detail?.charges ?? []).map(charge => ({ id: charge.id, description: charge.concept, amount: money(charge.amount), isPaid: charge.paidNow === true })),
       record,
+      shortStay,
+      // Lo que se cobrará al salir: el saldo y, si el rato venció, lo que falta para la estadía completa.
+      due: Math.max(0, stay.account.balance + (shortStay?.overstayDue ?? 0)),
+      companionNights: nightsLeft(stay.checkOut),
       wifiPin: record?.wifiPin ?? null,
       inventory: record?.inventory ?? null,
       guestDetails: record?.holder ?? null,
@@ -71,6 +82,9 @@ export function receptionHotel({ board, catalog, records, send }) {
     today: board.today,
     tomorrow: nextDay(board.today),
     canPay: Boolean(board.shift?.canOperate),
+    prices,
+    nightsLeft,
+    refresh,
     rooms: [...free, ...stays],
     reservations: board.arrivals
       .filter(item => item.checkIn <= board.today && item.checkOut > board.today)
@@ -81,12 +95,13 @@ export function receptionHotel({ board, catalog, records, send }) {
     checkIn: input => attempt(() => {
       const { companions, ...contact } = input.guestDetails;
       // En la llegada directa `amount` es solo el hospedaje; con reserva ya es el saldo completo.
-      const extras = !input.reservationId && input.extras?.extras.length ? input.extras : null;
+      const extras = input.reservationId ? null : input.extras;
       return {
         action: 'arrival',
         ...(input.reservationId
           ? { reservationId: input.reservationId }
-          : { direct: { roomId: input.roomId, checkOut: input.checkoutDate, expectedNightlyRate: input.nightlyRate, agreedTotal: input.amount, ...extras } }),
+          : { direct: { roomId: input.roomId, checkOut: input.checkoutDate, expectedNightlyRate: input.nightlyRate, agreedTotal: input.amount, ...extras, ...(input.shortStay && { shortStay: true }) } }),
+        ...(input.reservationId && prices.companion && { expectedCompanionPrice: prices.companion }),
         holder: { name: input.guestName, ...contact },
         companions,
         inventory: { ...input.inventory, keys: Number(input.inventory.keys) },
@@ -99,14 +114,21 @@ export function receptionHotel({ board, catalog, records, send }) {
     checkOut: (code, _expected, payment, returned) => attempt(() => {
       const stay = stayByRoom(code);
       if (!stay) throw new Error('La estadía ya no está activa. Actualice la página.');
-      const { balance } = stay.account;
+      const balance = stay.due;
       if (balance > 0 && !board.shift?.canOperate) throw new Error('Para cobrar, abra su turno en Caja.');
       return {
         action: 'departure', stayId: stay.stayId, returned,
+        ...(stay.shortStay && { expectedOverstay: stay.shortStay.overstayDue }),
         ...(balance > 0 && {
           payment: { shiftId: board.shift.id, lines: [{ ...cashMethod(payment.method, payment.reference), amount: balance }] },
         }),
       };
+    }),
+
+    addCompanion: (code, companion) => attempt(() => {
+      const stay = stayByRoom(code);
+      if (!stay) throw new Error('La estadía ya no está activa. Actualice la página.');
+      return { action: 'companion_add', stayId: stay.stayId, companion, expectedPrice: prices.companion };
     }),
 
     addExtraCharges: (code, cart, payment) => attempt(() => {

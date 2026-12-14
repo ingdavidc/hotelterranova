@@ -9,8 +9,9 @@ import { EmptyState, Metric, SectionHeading } from './ui.jsx';
 import { parseCopAmount } from './extraCharges';
 import { accommodationPaid, pendingTotal, pendingExtras } from './cash';
 import AdminDialog from './AdminDialog';
+import CompanionDialog from './CompanionDialog.jsx';
 import ExtrasPicker from './ExtrasPicker.jsx';
-import { extraLinesText, quoteExtras } from './amenities.js';
+import { companionsTotal, extraLinesText, quoteExtras } from './amenities.js';
 import { money } from './cashLedger.js';
 import { MODULES } from './roles.js';
 
@@ -28,6 +29,8 @@ function GuestRecord({ record: { holder, companions, inventory, deliveredName } 
     </details>
   );
 }
+
+const clock = new Intl.DateTimeFormat('es-CO', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Bogota' });
 
 // view: 'arrivals' (formulario de ingreso) o 'departures' (estadías, consumos, comprobante y salida).
 // Sin `hotel` trabaja con el prototipo en memoria; con `hotel` (ver receptionHotel.js), con la operación persistente.
@@ -53,7 +56,12 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   // Estados para Check-In (Hospedaje y Cobro)
   const [selectedRoom, setSelectedRoom] = useState('');
   const [guestName, setGuestName] = useState(() => findReservation(initialReservationId)?.guestName ?? '');
-  const [checkoutDate, setCheckoutDate] = useState('');
+  const [pickedDate, setCheckoutDate] = useState('');
+  // Rato de 3 horas: precio fijo del hotel. Ocupa la noche de hoy por si se convierte en estadía completa.
+  const [wantsShort, setWantsShort] = useState(false);
+  const shortPrice = hotel?.prices.short_stay ?? 0;
+  const shortStay = live && !reservation && wantsShort && shortPrice > 0;
+  const checkoutDate = shortStay ? hotel.tomorrow : pickedDate;
   const [amount, setAmount] = useState('');
   const [paymentMethod, setPaymentMethod] = useState('Efectivo');
   const [transactionCode, setTransactionCode] = useState('');
@@ -61,16 +69,20 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   // la del catálogo y admite escribir el total acordado.
   const directRoom = live ? rooms.find(r => String(r.id) === selectedRoom) : null;
   const nights = live && checkoutDate ? Math.round((Date.parse(checkoutDate) - Date.parse(hotel.today)) / 86400000) : 0;
-  const suggested = directRoom && nights > 0 ? directRoom.nightlyRate * nights : 0;
+  const suggested = directRoom && nights > 0 ? (shortStay ? shortPrice : directRoom.nightlyRate * nights) : 0;
   const [agreedText, setAgreedText] = useState(null); // null: usar el sugerido
-  const agreed = agreedText === null ? suggested : parseCopAmount(agreedText) ?? 0;
-  const due = reservation ? reservation.due : (suggested && agreed <= 90000000000 ? agreed : 0);
-  const editableAmount = !live || (!reservation && suggested > 0);
+  const agreed = shortStay || agreedText === null ? suggested : parseCopAmount(agreedText) ?? 0;
   const [selectedExtras, setSelectedExtras] = useState([]);
   const [companions, setCompanions] = useState([]); // [{name: '', idType: 'CC', idNumber: ''}]
+  // Con reserva se suman solo las personas que superan las que ya se cotizaron.
+  const addedCompanions = reservation
+    ? companionsTotal(hotel.prices, 1 + companions.length - (reservation.guests - 1), hotel.nightsLeft(reservation.checkOut)) : 0;
+  const due = reservation ? reservation.due + addedCompanions : (suggested && agreed <= 90000000000 ? agreed : 0);
+  const editableAmount = !live || (!reservation && !shortStay && suggested > 0);
   // Adicionales de la llegada directa. Una reserva ya trae los suyos dentro de su saldo.
   const extraQuote = quoteExtras(!reservation && nights > 0 ? directRoom?.extraPrices : null,
     selectedExtras, 1 + companions.length, nights);
+  const directCompanions = reservation ? 0 : companionsTotal(directRoom?.extraPrices, 1 + companions.length, nights);
   const totalDue = due && due + extraQuote.expectedExtrasTotal;
   // Caja admite hasta 1.000.000.000 por pago; valores mayores se abonan allí.
   const canPayNow = !live || (hotel.canPay && totalDue > 0 && totalDue <= 1000000000);
@@ -109,7 +121,10 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const savedCart = useRef(null);
 
   // Estados para Ventana de Liquidación (Check-Out)
-  const [checkoutRoom, setCheckoutRoom] = useState(null);
+  const [openedRoom, setCheckoutRoom] = useState(null);
+  // En la operación persistente el diálogo sigue el saldo vigente, no el de cuando se abrió.
+  const checkoutRoom = live && openedRoom ? rooms.find(room => room.stayId === openedRoom.stayId) ?? openedRoom : openedRoom;
+  const [companionRoom, setCompanionRoom] = useState(null);
   const [retTV, setRetTV] = useState(false);
   const [retAC, setRetAC] = useState(false);
   const [retKeys, setRetKeys] = useState(false);
@@ -122,7 +137,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
   const [checkinError, setCheckinError] = useState('');
 
   const coAccommodationTotal = accommodationPaid(checkoutRoom);
-  const coPending = checkoutRoom?.account ? Math.max(0, checkoutRoom.account.balance) : pendingTotal(checkoutRoom);
+  const coPending = checkoutRoom?.account ? checkoutRoom.due : pendingTotal(checkoutRoom);
 
   const openCheckout = (room, now) => {
     const days = room.checkinDate
@@ -134,6 +149,8 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
     setCheckoutError('');
     setRetTV(false); setRetAC(false); setRetKeys(false); setRetOther(false);
     setCheckoutRoom(room);
+    // El servidor decide en este momento si el rato ya venció.
+    if (room.shortStay) hotel.refresh();
   };
 
   const closeCheckout = () => {
@@ -158,7 +175,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
 
       const result = await checkIn({
         roomId: parseInt(selectedRoom), guestName, checkoutDate, amount: live ? due : amount, paymentMethod: method, transactionCode, inventory: inventoryData, guestDetails,
-        reservationId: reservation?.id, nightlyRate: directRoom?.nightlyRate, extras: extraQuote,
+        reservationId: reservation?.id, nightlyRate: directRoom?.nightlyRate, extras: extraQuote, shortStay,
       });
       if (!result.ok) {
         setCheckinError(result.error);
@@ -173,7 +190,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
       setGuestPhoneCode('+57'); setGuestPhone('');
       setCompanions([]);
       setInvTV(true); setInvAC(true); setInvKeys(1); setInvOther('');
-      setReservationId(''); setAgreedText(null); setSelectedExtras([]);
+      setReservationId(''); setAgreedText(null); setSelectedExtras([]); setWantsShort(false);
       const roomName = reservation?.roomCode ?? directRoom?.code ?? selectedRoom;
       setNotice(`Ingreso registrado en la habitación ${roomName}.${live ? ' El PIN WiFi y el comprobante están en Estadías y salidas.' : ''}`);
     });
@@ -283,6 +300,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
       );
       if (!result.ok) {
         setCheckoutError(result.error);
+        if (live) hotel.refresh();
         return;
       }
       setNotice(`Salida registrada. La habitación ${checkoutRoom.id} queda pendiente de aseo.`);
@@ -388,6 +406,12 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     <span className="text-sm">{live ? 'Pagado:' : 'Consumos Pendientes:'}</span>
                     <strong className="text-sm">$ {(live ? checkoutRoom.account.paid : coPending).toLocaleString()}</strong>
                   </div>
+                  {checkoutRoom.shortStay?.overstayDue > 0 && (
+                    <div className="flex justify-between mb-2">
+                      <span className="text-sm">Superó las 3 horas, estadía completa:</span>
+                      <strong className="text-sm">+ {money(checkoutRoom.shortStay.overstayDue)}</strong>
+                    </div>
+                  )}
                   {live && checkoutRoom.account.balance < 0 && <p className="text-sm text-red">Hay saldo a favor: gestione la devolución en Caja antes de la salida.</p>}
                   {live && coPending > 0 && !hotel.canPay && <p className="text-sm text-red">Para cobrar, abra su turno en Caja.</p>}
                 </div>
@@ -431,6 +455,20 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
               <button className="admin-btn" onClick={closeCheckout}>Cancelar</button>
             </div>
         </AdminDialog>
+      )}
+
+      {companionRoom && (
+        <CompanionDialog room={companionRoom} price={hotel.prices.companion} busy={busy} onCancel={() => setCompanionRoom(null)}
+          onSave={async person => {
+            let failure = '';
+            await once(async () => {
+              const result = await hotel.addCompanion(companionRoom.id, person);
+              if (!result.ok) { failure = result.error; return; }
+              setCompanionRoom(null);
+              setNotice(`${person.name} quedó en la habitación ${companionRoom.id}. Su valor se sumó a la cuenta para cobrarlo en la salida.`);
+            });
+            return failure;
+          }} />
       )}
 
       {/* MODAL DE CONSUMOS EXTRAS */}
@@ -612,6 +650,17 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 ))}
               </select>
             </div>
+            {live && (
+              <div className="form-group admin-choices field-wide">
+                <label>
+                  <input type="checkbox" checked={shortStay} disabled={!shortPrice} onChange={e => { setWantsShort(e.target.checked); setAgreedText(null); }} />
+                  Rato de 3 horas{shortPrice ? ` · ${money(shortPrice)}` : ''}
+                </label>
+                <p className="text-sm text-gray">{shortPrice
+                  ? 'Si se pasa de 3 horas, la salida cobra la estadía completa.'
+                  : 'Administración debe definir su valor en Precios.'}</p>
+              </div>
+            )}
             <div className="form-group">
               <label htmlFor="checkin-date">Fecha de salida prevista</label>
               <input 
@@ -621,6 +670,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 value={checkoutDate}
                 onChange={(e) => { setCheckoutDate(e.target.value); setAgreedText(null); }}
                 min={hotel?.tomorrow}
+                disabled={shortStay}
                 required
               />
             </div>
@@ -775,15 +825,15 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
             <h3>Pago y resumen</h3>
             <dl className="arrival-summary">
               <div><dt>Habitación</dt><dd>{reservation?.roomCode ?? availableRooms.find(r => String(r.id) === selectedRoom)?.code ?? (selectedRoom || 'Sin elegir')}</dd></div>
-              <div><dt>Salida prevista</dt><dd>{(reservation ? reservation.checkOut : checkoutDate) || 'Sin fecha'}</dd></div>
+              <div><dt>Salida prevista</dt><dd>{shortStay ? 'A las 3 horas del ingreso' : (reservation ? reservation.checkOut : checkoutDate) || 'Sin fecha'}</dd></div>
               <div><dt>Titular</dt><dd>{guestName || 'Sin nombre'}</dd></div>
-              <div><dt>Acompañantes</dt><dd>{companions.length}</dd></div>
+              <div><dt>Acompañantes</dt><dd>{companions.length}{addedCompanions + directCompanions > 0 && ` · ${money(addedCompanions + directCompanions)}`}</dd></div>
               {reservation?.extrasTotal > 0 && (
                 <div><dt>Adicionales reservados</dt><dd>{extraLinesText(reservation.extras)} · {money(reservation.extrasTotal)}</dd></div>
               )}
               {extraQuote.expectedExtrasTotal > 0 && <>
-                <div><dt>Adicionales</dt><dd>{money(extraQuote.expectedExtrasTotal)}</dd></div>
-                <div><dt>Total con adicionales</dt><dd>{money(totalDue)}</dd></div>
+                {extraQuote.expectedExtrasTotal > directCompanions && <div><dt>Adicionales</dt><dd>{money(extraQuote.expectedExtrasTotal - directCompanions)}</dd></div>}
+                <div><dt>Total a cobrar</dt><dd>{money(totalDue)}</dd></div>
               </>}
             </dl>
             <div className="form-group">
@@ -799,6 +849,7 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                 required
               />
               {live && <p className="text-sm text-gray">{reservation ? 'Saldo de hospedaje y adicionales después de anticipos.'
+                : shortStay && suggested ? `Valor del rato. La estadía completa vale ${money(directRoom.nightlyRate)}.`
                 : suggested ? `Total acordado por la estadía. Sugerido por catálogo: $ ${suggested.toLocaleString('es-CO')} (${nights} noche(s)).`
                 : 'Elija habitación y fecha de salida para ver el precio sugerido.'}</p>}
             </div>
@@ -856,7 +907,11 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     <span className="stay-room" aria-hidden="true">{room.id}</span>
                     <div>
                       <h3>Hab. {room.id} - {room.guest}</h3>
-                      <p>Salida: {room.checkout}</p>
+                      {room.shortStay ? (
+                        <p><span className={room.shortStay.msLeft > 0 ? 'tag is-info' : 'tag is-bad'}>
+                          {room.shortStay.msLeft > 0 ? `Rato hasta las ${clock.format(new Date(room.shortStay.endsAt))}` : 'Superó las 3 horas: estadía completa'}
+                        </span></p>
+                      ) : <p>Salida: {room.checkout}</p>}
                       <p className="stay-wifi">
                         {room.wifiPin ? `PIN WiFi: ${room.wifiPin}` : 'Sin ficha de ingreso: datos, inventario y PIN no entregados.'}
                       </p>
@@ -865,9 +920,9 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                       )}
                     </div>
                   </div>
-                  <div className={`stay-money ${(live ? room.account.balance : pendingTotal(room)) > 0 ? 'is-due' : ''}`}>
+                  <div className={`stay-money ${(live ? room.due : pendingTotal(room)) > 0 ? 'is-due' : ''}`}>
                     {live ? <>
-                      <strong>Saldo: $ {room.account.balance.toLocaleString('es-CO')}</strong>
+                      <strong>Saldo: $ {(room.due || room.account.balance).toLocaleString('es-CO')}</strong>
                       <Link className="admin-text-link text-sm" to={`/admin/cash?cuenta=${room.account.id}`}>Cuenta {room.account.reference}</Link>
                     </> : <strong>Hospedaje: {accommodationPaid(room).toLocaleString()}</strong>}
                     <span>{room.paymentMethod}</span>
@@ -885,6 +940,11 @@ export default function Reception({ view = 'arrivals', hotel, initialReservation
                     >
                       <Plus size={16} aria-hidden="true" /> Consumo
                     </button>
+                    {live && (
+                      <button type="button" className="admin-btn" onClick={() => { setNotice(''); setCompanionRoom(room); }}>
+                        <Users size={16} aria-hidden="true" /> Acompañante
+                      </button>
+                    )}
                     <button
                       type="button"
                       className="admin-btn admin-btn-primary"

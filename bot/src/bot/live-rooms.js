@@ -54,6 +54,11 @@ function createLiveRooms({ baseUrl, timeZone = 'America/Bogota', fetchImpl = glo
         room.pricePerNightCOP = Math.min(room.pricePerNightCOP, rate);
         byCategory.set(name, room);
       }
+      for (const option of Array.isArray(data.rateOptions) ? data.rateOptions : []) {
+        const room = byCategory.get(String(option.category || '').trim());
+        const price = Number(option.extraPrices?.companion);
+        if (room && Number.isInteger(price) && price > 0) room.companionPerNightCOP = price;
+      }
       for (const option of Array.isArray(data.options) ? data.options : []) {
         const room = byCategory.get(String(option.category || '').trim());
         for (const key of Array.isArray(option.amenities) ? option.amenities : []) if (room && AMENITIES[key]) room.amenities.add(AMENITIES[key]);

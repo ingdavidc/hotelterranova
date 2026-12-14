@@ -30,21 +30,22 @@ test('el catálogo público resume por categoría las habitaciones en servicio, 
   const category = 'Ficticia sencilla';
   const air = ['fan', 'air_conditioning'];
   const first = await save('room_create', { code: 'F-1', category, amenities: air });
-  await save('room_create', { code: 'F-2', category, capacity: 3, nightlyRate: 95000, amenities: [...air, 'jacuzzi'],
-    extraPrices: { breakfast: 12000, air_conditioning: 20000, jacuzzi: 50000 } });
+  await save('room_create', { code: 'F-2', category, capacity: 3, nightlyRate: 95000, amenities: [...air, 'jacuzzi'] });
+  const price = prices => rpc('terranova_prices', 'save', admin.token, { mode: 'example', prices });
+  await price({ breakfast: 12000, jacuzzi: 50000, companion: 15000, short_stay: 40000 });
   const hidden = await save('room_create', { code: 'F-3', category: 'Ficticia oculta', amenities: air });
   await save('room_update', { id: hidden.id, category: 'Ficticia oculta', amenities: air, active: false });
 
   assert.deepEqual((await catalog()).rooms, [{
     category, capacity: 3, nightlyRateFrom: 80000,
     amenities: ['fan', 'air_conditioning', 'jacuzzi'], sharedAmenities: ['fan', 'air_conditioning'],
-    extraPrices: { breakfast: 12000, air_conditioning: 20000, jacuzzi: 50000 }, sharedExtras: [],
+    extraPrices: { breakfast: 12000, jacuzzi: 50000 }, sharedExtras: ['breakfast'],
     unpriced: ['air_conditioning'],
   }]);
 
-  // Un cambio en Habitaciones se ve de inmediato.
-  await save('room_update', { id: first.id, category, nightlyRate: 70000, amenities: air, active: true,
-    extraPrices: { breakfast: 10000, air_conditioning: 25000 } });
+  // Un cambio en Habitaciones o en Precios se ve de inmediato.
+  await save('room_update', { id: first.id, category, nightlyRate: 70000, amenities: air, active: true });
+  await price({ breakfast: 10000, air_conditioning: 20000 });
   const [updated] = (await catalog()).rooms;
   assert.equal(updated.nightlyRateFrom, 70000);
   assert.deepEqual(updated.extraPrices, { breakfast: 10000, air_conditioning: 20000, jacuzzi: 50000 });

@@ -5,6 +5,7 @@ export const PROFILE_STORAGE_KEY = 'terranova-demo-profile';
 export const MODULES = {
   dashboard: { path: '/admin', label: 'Tablero', group: 'admin' },
   rooms: { path: '/admin/rooms', label: 'Habitaciones', group: 'admin' },
+  prices: { path: '/admin/prices', label: 'Precios', group: 'admin', managed: true },
   inventory: { path: '/admin/inventory', label: 'Inventario', group: 'admin' },
   website: { path: '/admin/website', label: 'Gestor web', group: 'admin' },
   assistant: { path: '/admin/assistant', label: 'Asistente WhatsApp', group: 'admin', managed: true },

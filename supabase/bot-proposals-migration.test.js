@@ -50,8 +50,9 @@ for (const skip of [null, '20261211060000_public_no_counts.sql']) {
       await db.exec("update terranova.cash_config set mode = 'real' where mode = 'example'");
       for (const code of ['F-2', 'F-1']) {
         await rpc('terranova_reservations', 'room_create', admin.token, { mode: 'real', requestId: randomUUID(), code,
-          category: 'Ficticia doble', capacity: 2, nightlyRate: 80000, amenities: ['fan', 'air_conditioning'], extraPrices: { breakfast: 10000 } });
+          category: 'Ficticia doble', capacity: 2, nightlyRate: 80000, amenities: ['fan', 'air_conditioning'] });
       }
+      await rpc('terranova_prices', 'save', admin.token, { mode: 'real', prices: { breakfast: 10000 } });
 
       // Permisos.
       for (const role of ['anon', 'authenticated']) {

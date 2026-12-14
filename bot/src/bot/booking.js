@@ -58,10 +58,12 @@ function buildOffers(availability, booking) {
     if (!o.category || !Number.isInteger(rate) || rate <= 0) continue;
     if (!wanted.every((s) => (s === 'breakfast' ? prices.breakfast : amenities.includes(s)))) continue;
     const extras = wanted.filter((s) => prices[s]);
-    const extrasTotal = extras.reduce((sum, s) => sum + prices[s] * (s === 'breakfast' ? booking.guests : 1) * nights, 0);
+    // La tarifa cubre a una persona; cada acompañante se suma por noche si el hotel definió su valor.
+    const companions = booking.guests > 1 && prices.companion ? prices.companion * (booking.guests - 1) * nights : 0;
+    const extrasTotal = extras.reduce((sum, s) => sum + prices[s] * (s === 'breakfast' ? booking.guests : 1) * nights, companions);
     const offer = {
       category: o.category, amenities, rate, extras, extrasTotal,
-      extraPrices: Object.fromEntries(extras.map((s) => [s, prices[s]])),
+      extraPrices: Object.fromEntries([...(companions ? ['companion'] : []), ...extras].map((s) => [s, prices[s]])),
       // Lo que la habitación incluye sin recargo, o con el recargo ya sumado.
       included: [...amenities.filter((s) => SERVICES[s] && (!prices[s] || extras.includes(s))), ...extras.filter((s) => s === 'breakfast')],
       total: rate * nights + extrasTotal,

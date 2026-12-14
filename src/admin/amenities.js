@@ -12,9 +12,16 @@ export const EXTRAS = { breakfast: 'Desayuno', air_conditioning: 'Aire acondicio
 
 export const extraUnit = key => (key === 'breakfast' ? 'por huésped por noche' : 'por habitación por noche');
 
+// La tarifa cubre a una persona. Con precio definido, cada acompañante se suma solo: no se elige.
+const COMPANION = 'companion';
+
 /** Precios que la habitación ofrece: con tarifa y, salvo el desayuno, con la instalación. */
 export const offeredExtras = room => Object.fromEntries(Object.entries(room?.extraPrices ?? {})
-  .filter(([key]) => EXTRAS[key] && (key === 'breakfast' || room.amenities?.includes(key))));
+  .filter(([key]) => key === COMPANION || key === 'breakfast' || (EXTRAS[key] && room.amenities?.includes(key))));
+
+/** Valor de quienes acompañan al titular; cero si el hotel no definió ese precio. */
+export const companionsTotal = (prices, guests, nights) =>
+  (prices?.[COMPANION] ?? 0) * Math.max(0, (Number(guests) || 1) - 1) * (nights || 0);
 
 /**
  * Selección válida para esos precios y su total. El servidor vuelve a calcularlo
@@ -22,11 +29,12 @@ export const offeredExtras = room => Object.fromEntries(Object.entries(room?.ext
  */
 export function quoteExtras(prices, selected, guests, nights) {
   const extras = Object.keys(EXTRAS).filter(key => prices?.[key] && selected.includes(key));
+  const companions = companionsTotal(prices, guests, nights);
   const expectedExtrasTotal = extras.reduce(
-    (sum, key) => sum + prices[key] * (key === 'breakfast' ? Number(guests) : 1) * nights, 0);
-  const expectedExtraPrices = Object.fromEntries(extras.map(key => [key, prices[key]]));
+    (sum, key) => sum + prices[key] * (key === 'breakfast' ? Number(guests) : 1) * nights, companions);
+  const expectedExtraPrices = Object.fromEntries([...(companions ? [COMPANION] : []), ...extras].map(key => [key, prices[key]]));
   return { extras, expectedExtraPrices, expectedExtrasTotal };
 }
 
 /** Texto de los adicionales ya cotizados de una reserva o solicitud. */
-export const extraLinesText = lines => (lines ?? []).map(line => EXTRAS[line.kind]).filter(Boolean).join(', ');
+export const extraLinesText = lines => (lines ?? []).map(line => (line.kind === COMPANION ? 'Acompañante' : EXTRAS[line.kind])).filter(Boolean).join(', ');

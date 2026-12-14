@@ -140,3 +140,12 @@ test('sin panel enlazado o sin teléfono sigue el registro de siempre', async ()
   assert.equal(proposed.length, 0);
   assert.equal((await store.recent('cases')).length, 1);
 });
+
+test('la tarifa cubre a una persona y el acompañante se suma por noche', () => {
+  const options = [{ category: 'Sencilla', amenities: ['fan'], nightlyRate: 80000, extraPrices: { companion: 15000, breakfast: 12000 } }];
+  const [two] = buildOffers({ rateOptions: options }, { ...STAY, guests: 2 });
+  assert.equal(two.total, 160000 + 15000 * 2);
+  assert.deepEqual([two.extras, two.extraPrices, two.extrasTotal], [[], { companion: 15000 }, 30000]);
+  const [one] = buildOffers({ rateOptions: options }, { ...STAY, guests: 1 });
+  assert.deepEqual([one.total, one.extraPrices], [160000, {}]);
+});

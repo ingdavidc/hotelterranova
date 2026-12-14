@@ -20,6 +20,7 @@ import { MODULES } from './roles.js';
 
 const screens = {
   rooms: <Managed view="rooms" demo={<RoomsManager />} />,
+  prices: <Managed view="prices" demo={<p role="alert">Los precios del hotel se administran en el panel en línea.</p>} />,
   inventory: <Managed view="inventory" demo={<InventoryManager />} />,
   website: <SiteManager />,
   assistant: <AssistantSettings />,

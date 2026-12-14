@@ -277,7 +277,8 @@ test('reservas enruta cada recurso al RPC propio con la sesión y el id de la ru
       { checkIn: '2099-03-10', checkOut: '2099-03-12', guests: '2' }],
     ['/api/reservations?from=2099-03-01&to=2099-03-31', {}, 200, 'reservations',
       { from: '2099-03-01', to: '2099-03-31', status: null }],
-    ['/api/reservations', { method: 'POST', body: { roomId: 7 } }, 201, 'confirm', { roomId: 7 }],
+    ['/api/reservations', { method: 'POST', body: { roomId: 7 } }, 201, 'confirm',
+      { extras: [], expectedExtrasTotal: 0, expectedExtraPrices: {}, roomId: 7 }],
     ['/api/reservations/5/cancel', { method: 'POST', body: { id: 99, reason: 'Motivo ficticio' } }, 200, 'cancel',
       { id: 5, reason: 'Motivo ficticio' }],
   ];

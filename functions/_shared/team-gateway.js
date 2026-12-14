@@ -19,7 +19,7 @@ const OPERATION_ACTIONS = [
   'account_open', 'check_in', 'consume', 'check_out', 'room_clean', 'item_create', 'item_update', 'item_restock',
 ];
 
-const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch'];
+const RECEPTION_ACTIONS = ['arrival', 'departure', 'consume_batch', 'companion_add'];
 const INBOX_ACTIONS = ['claim', 'reply', 'transfer', 'return'];
 const BOT_OPS = ['sync', 'inbound', 'reply', 'escalate'];
 const BOT_TOKEN_MIN = 32;
@@ -470,7 +470,12 @@ export async function handleTeamRequest(request, env, transport = fetch) {
           ...shiftRange(url), status: url.searchParams.get('status'),
         }));
       case 'POST /api/reservations':
-        return respond(201, await reservations('confirm', body));
+        // Una pantalla anterior no envía el desglose: la base lo compara y rechaza si falta el acompañante.
+        return respond(201, await reservations('confirm', { extras: [], expectedExtrasTotal: 0, expectedExtraPrices: {}, ...body }));
+      case 'GET /api/service-prices':
+        return respond(200, await staffCall('terranova_prices', 'list', {}));
+      case 'POST /api/service-prices':
+        return respond(200, await staffCall('terranova_prices', 'save', body));
       default: {
         const roomId = method === 'PATCH' && /^\/api\/rooms\/(\d{1,9})$/.exec(route)?.[1];
         if (roomId) return respond(200, await reservations('room_update', { ...body, id: Number(roomId) }));
