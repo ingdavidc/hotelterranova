@@ -1,5 +1,15 @@
 # Bitácora técnica de Corporativo Hotel Terranova
 
+## 2026-12-14 · El bot ofrece el rato de 3 horas
+
+- **Tarea y rama** · bot-ratos en claude/bot-ratos, sobre 392f71f. Pedido del dueño.
+- **Archivos** · bot/src/bot/short-stay.js y su prueba, pipeline.js, ai.js, bot/src/hotel-link.js, server.js, bot/README.md, functions/_shared/team-gateway.js y su prueba, src/admin/ServicePrices.jsx, supabase/migrations/20261214120000_bot_prices.sql y supabase/service-prices-migration.test.js.
+- **Cambio** · Si preguntan por el rato o por horas, el bot da el valor vigente de Precios, suma los acompañantes y advierte el cobro de estadía completa. Toma hora y personas y deja el chat a Recepción para confirmar. La respuesta se arma sin IA. Los precios viajan por /api/bot con la clave del bot; no se publican en la web.
+- **Límites** · No crea ni aparta la reserva: el rato se registra al llegar. Solo informa falta de cupo si no queda habitación libre esa noche. Si falta el precio o la migración, pasa el chat a Recepción.
+- **Pruebas** · npm test, npm run lint, npm run build, bot: npm test, git diff --check. Sin verificar con WhatsApp ni Gemini reales.
+- **Publicación** · Migración en el editor SQL de Supabase y después el código. Al revés también es seguro.
+- **Reversión** · git revert del commit. La función nueva puede quedarse.
+
 ## 2026-12-14 · Precios únicos, rato de 3 horas y acompañantes
 
 - **Tarea y rama** · precios-ratos en claude/precios-ratos, sobre 89d171c. Pedido del dueño, con tres reglas confirmadas: el acompañante se cobra por noche, se cobra siempre (también al llegar) y los adicionales del rato valen lo mismo que una noche.

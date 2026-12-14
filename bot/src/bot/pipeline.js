@@ -42,7 +42,7 @@ const PROMISE = /\b(?:te aviso|te confirmo|(?:lo|ya|te lo) confirmo|confirmo ese
  * ctx.handoff = true. Lo ejecuta quien envía, DESPUÉS de enviar: el panel no autoriza respuestas del bot en un
  * chat que ya espera a Recepción. bookingDesk (opcional) cotiza las fechas y propone la reserva. Solo aplica si ctx.conversationId existe (bot enlazado al panel).
  */
-function createPipeline({ store, interpret, getFacts, notifyStaff = null, bookingDesk = null, now = Date.now }) {
+function createPipeline({ store, interpret, getFacts, notifyStaff = null, bookingDesk = null, shortStay = null, now = Date.now }) {
   const handoff = (ctx) => {
     if (!ctx.conversationId) return false;
     ctx.handoff = true;
@@ -146,6 +146,25 @@ function createPipeline({ store, interpret, getFacts, notifyStaff = null, bookin
       } catch (err) {
         return remember(await bookingFailed(err).catch(() => RETRY), naming ? '[nombre]' : message);
       }
+    }
+
+    // Rato de 3 horas: precio del panel, sin IA. Recepción confirma, porque solo se registra al llegar.
+    if (shortStay && ctx.conversationId) {
+      const answer = await shortStay.answer(conversation, description);
+      if (answer?.missing) return remember(missingReply(facts, handoff(ctx)));
+      if (answer?.details) {
+        const details = ['Rato de 3 horas', ...conversation.history.slice(-2).map((h) => h.visitor), message].join(' | ').slice(0, 1200);
+        try {
+          await register(ctx, conversation, 'reservation', details, description);
+        } catch (err) {
+          console.warn('[Ratos] No se pudo registrar la solicitud:', err.code || err.name);
+        }
+        // Aunque no quede el caso, Recepción recibe el chat.
+        handoff(ctx);
+      }
+      if (answer) return remember(answer.reply);
+      const prices = await shortStay.prices();
+      if (prices) facts = { ...facts, shortStay: { hours: 3, priceCOP: prices.price, companionCOP: prices.companion } };
     }
 
     const decision = (await interpret({

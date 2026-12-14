@@ -238,6 +238,8 @@ export async function handleTeamRequest(request, env, transport = fetch) {
       const { op, ...data } = await readBody(request);
       // Solo propone: la reserva la crea Recepción al autorizarla.
       if (op === 'propose') return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_proposals'));
+      // Precios que el bot puede decir. El rato no se publica en la web.
+      if (op === 'prices') return respond(200, await createProvider(env, transport).call(op, null, {}, 'terranova_bot_prices'));
       if (!BOT_OPS.includes(op)) throw badRequest('La operación del bot no es válida.');
       return respond(200, await createProvider(env, transport).call(op, null, data, 'terranova_bot'));
     }

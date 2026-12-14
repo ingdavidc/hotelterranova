@@ -70,6 +70,13 @@ test('la bandeja y la conexión exigen sesión y mismo origen, y no aceptan la c
   assert.equal(command.calls[0].p_op, 'command');
 });
 
+test('los precios del rato solo se leen con la clave del bot', async () => {
+  const read = await call('/api/bot', { body: { op: 'prices', price: 1 }, headers: asBot() });
+  assert.match(read.calls[0].address, /\/rpc\/terranova_bot_prices$/);
+  assert.deepEqual([read.calls[0].p_op, read.calls[0].p_token, read.calls[0].p_data], ['prices', null, {}]);
+  assert.equal((await call('/api/bot', { body: { op: 'prices' } })).status, 401);
+});
+
 test('proponer reserva usa la clave del bot; verlas exige sesión', async () => {
   const proposed = await call('/api/bot', { body: { op: 'propose', id: 4, guests: 2 }, headers: asBot() });
   assert.match(proposed.calls[0].address, /\/rpc\/terranova_proposals$/);

@@ -151,6 +151,22 @@ for (const skipped of [[], ['20261211060000_public_no_counts.sql', '202612121500
       assert.equal(total, 80000);
     });
 
+    await t.test('el bot lee el rato y el acompañante sin sesión, y nada más', async () => {
+      await migrate('20261214120000_bot_prices.sql');
+      await db.exec('set role service_role');
+      assert.deepEqual(await rpc('terranova_bot_prices', 'prices', null), { example: true, shortStay: 40000, companion: 15000 });
+      await assert.rejects(rpc('terranova_bot_prices', 'save', null), { code: 'PT400' });
+      await assert.rejects(rpc('terranova_bot_prices', 'prices', admin.token), { code: 'PT400' });
+      await db.exec('reset role');
+      await prices(admin, 'save', { prices: { short_stay: null } });
+      assert.equal((await rpc('terranova_bot_prices', 'prices', null)).shortStay, null);
+      for (const role of ['anon', 'authenticated']) {
+        await db.exec('set role ' + role);
+        await assert.rejects(rpc('terranova_bot_prices', 'prices', null), { code: '42501' });
+        await db.exec('reset role');
+      }
+    });
+
     await t.test('permisos', async () => {
       for (const role of ['anon', 'authenticated']) {
         await db.exec('set role ' + role);

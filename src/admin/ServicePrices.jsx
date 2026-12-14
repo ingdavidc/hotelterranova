@@ -4,7 +4,7 @@ import { useStaffResource } from './staffResource.js';
 import { SectionHeading } from './ui.jsx';
 
 const FIELDS = [
-  ['short_stay', 'Rato de 3 horas', 'Valor del rato. Si se pasa de 3 horas se cobra la tarifa completa de la habitación.'],
+  ['short_stay', 'Rato de 3 horas', 'Valor del rato, también el que informa el bot. Si se pasa de 3 horas se cobra la tarifa completa de la habitación.'],
   ['companion', 'Acompañante', 'Por persona y por noche. La tarifa de la habitación cubre solo al titular.'],
   ['air_conditioning', 'Aire acondicionado', 'Por habitación y por noche, en las que lo tienen.'],
   ['jacuzzi', 'Jacuzzi', 'Por habitación y por noche, en las que lo tienen.'],

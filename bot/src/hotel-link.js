@@ -124,6 +124,9 @@ function createHotelLink({ baseUrl, token, fetchImpl = globalThis.fetch, syncMs 
     /** Deja una reserva lista para que Recepción la autorice. La misma requestId no la duplica. */
     propose(data) { return call('propose', data); },
 
+    /** Valores vigentes del rato y del acompañante. */
+    prices() { return call('prices', {}); },
+
     /** Pide que Recepción atienda el chat (reserva, queja o el huésped pidió una persona). */
     escalate(id) { return call('escalate', { id }); },
   };
